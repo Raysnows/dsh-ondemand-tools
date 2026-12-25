@@ -49,5 +49,13 @@
   "license": "MIT",
   "publishConfig": {
     "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Raysnows/dsh-ondemand-tools.git"
+  },
+  "homepage": "https://github.com/Raysnows/dsh-ondemand-tools#readme",
+  "bugs": {
+    "url": "https://github.com/Raysnows/dsh-ondemand-tools/issues"
   }
 }
