@@ -62,7 +62,7 @@ window.__ModuleLoader__.load({
         h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' } },
           h('div', null,
             h('div', { style: { fontSize: '15px', fontWeight: 600 } }, '工具按需加载'),
-            h('div', { style: { fontSize: '11px', color: dim, marginTop: '2px' } }, '独立插件 dsh-ondemand-tools v' + ((tg && tg.version) || '1.0.0') + ' · 不依赖 AGI 探索 2048 也可单独使用')),
+            h('div', { style: { fontSize: '11px', color: dim, marginTop: '2px' } }, '独立插件 dsh-ondemand-tools v' + ((tg && tg.version) || '1.0.0'))),
           h('button', { type: 'button', onClick: load, style: { padding: '5px 12px', borderRadius: '7px', border: '1px solid ' + line, background: 'transparent', cursor: 'pointer' } }, busy ? '读取中…' : '重新读取')),
         err ? h('div', { role: 'status', style: { padding: '8px 10px', borderRadius: '8px', border: '1px solid rgba(217,119,6,.3)', color: '#b45309', fontSize: '12px' } }, err) : null,
         h('div', { style: { padding: '12px 14px', borderRadius: '12px', border: '1px solid ' + line, background: 'var(--dsw-alias-bg-layer-2, #fff)', display: 'flex', flexDirection: 'column', gap: '10px' } },
@@ -88,7 +88,7 @@ window.__ModuleLoader__.load({
         msg ? h('div', { style: { fontSize: '11px', color: soft } }, msg) : null,
         h('div', { style: { fontSize: '11px', lineHeight: 1.7, color: dim } },
           h('div', null, tg && tg.path ? '配置文件：' + tg.path : ''),
-          h('div', null, '提示：如果同时安装了「AGI 探索 2048」，它的「设置 → AGI 探索 2048 → 工具加载」页会直接联动显示本扩展的状态并管理同一套配置（单向联动，本扩展不反向依赖主插件）。')))
+          h('div', null, '若安装了「AGI 探索 2048」，也可在它的「工具加载」设置页管理本扩展。')))
     }
 
     class DshToolgatePageSafe extends react.Component {
