@@ -17,8 +17,8 @@ DeepSeek Harness（DSH）**工具按需加载独立插件**：核心工具常驻
 
 ## 安装
 
-- **桌面端**：在「设置 → 插件管理」里安装 npm 包 `dsh-ondemand-tools`、git 仓库地址或本地目录；本地路径也可通过桌面端内置命令运行时的 `dsh plugin --profile desktop add file:<扩展目录绝对路径>` 安装。
-- **CLI profile（如 `web`）**：`dsh plugin --profile web add dsh-ondemand-tools`（刚发布 24 小时内若 pnpm 解析到旧版或未命中，指定版本号 `dsh-ondemand-tools@1.0.0`）；也可直接从 GitHub 安装：`dsh plugin --profile web add https://github.com/Raysnows/dsh-ondemand-tools`，或本地源码 `file:/path/to/dsh-ondemand-tools`。
+- **桌面端**：在「设置 → 插件管理」里填 GitHub 仓库地址 `https://github.com/Raysnows/dsh-ondemand-tools`，或直接填 Release 预打包附件地址 `https://github.com/Raysnows/dsh-ondemand-tools/releases/download/v1.0.0/dsh-ondemand-tools-1.0.0.tgz`（也可下载 `.tgz` 后本地安装）。
+- **CLI profile（如 `web`）**：`dsh plugin --profile web add https://github.com/Raysnows/dsh-ondemand-tools` 或 `dsh plugin --profile web add https://github.com/Raysnows/dsh-ondemand-tools/releases/download/v1.0.0/dsh-ondemand-tools-1.0.0.tgz`（纯 JavaScript 无需编译）。
 
 ## 配置
 
