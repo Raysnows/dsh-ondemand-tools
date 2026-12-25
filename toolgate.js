@@ -1409,7 +1409,9 @@ export function createToolGate(ctx, opts = {}) {
   } catch (e) { warn('prompt section failed: ' + (e?.message ?? e)) }
 
   function panelState() {
-    const live = [...states.values()][0]
+    // 有多个会话时优先展示未让位的会话，避免面板拿让位会话显示成「已藏 0 个」
+    const allStates = [...states.values()]
+    const live = allStates.find((s) => !s.defer) || allStates[0]
     const residentSet = resident()
     // 先扫一遍插件包，拿到 工具名→包名，面板才标得出真来源
     if (live) { try { scanToolSources(live.catalog.map((e) => e.name)) } catch {} }
@@ -1437,7 +1439,8 @@ export function createToolGate(ctx, opts = {}) {
       deferred: live ? !!live.defer : false,
       // 热重载不会给已存在的会话补挂载：面板上要说清楚，别显示成全 0 像是坏了
       note: live ? '' : '这个会话还没装上门控（热重载所致）：重启应用或新开一个对话后生效；当前所有工具都是可见的。',
-      visible: live ? live.catalog.length : 0,
+      catalog: live ? live.catalog.length : 0,
+      visible: live ? Math.max(0, live.catalog.length - live.hidden.size) : 0,
       hidden: live ? live.hidden.size : 0,
       groups: list,
       decayTurns: Number(cfg.decayTurns) || 0,
