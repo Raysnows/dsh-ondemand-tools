@@ -16,7 +16,7 @@ fs.writeFileSync(path.join(HOME, 'probe.mjs'), probe, 'utf8');
 
 function run(mode, cfg) {
   const dir = fs.mkdtempSync(path.join(HOME, 'run-'));
-  if (cfg) fs.writeFileSync(path.join(dir, 'dsh-toolgate.json'), JSON.stringify(cfg), 'utf8');
+  if (cfg) fs.writeFileSync(path.join(dir, 'dsh-ondemand-tools.json'), JSON.stringify(cfg), 'utf8');
   const out = execFileSync(process.execPath, [path.join(HOME, 'probe.mjs'), mode], {
     encoding: 'utf8', env: { ...process.env, DSH_HOME: dir }, cwd: process.cwd(),
   }).trim().split('\n').pop();
@@ -88,7 +88,7 @@ const probe2 = [
   "const res = await search.execute({ group: 'office' }, { agent: ag });",
   "const reloaded = (res.matched || []).some((m) => m.name === 'office_render');",
   "await search.execute({ group: 'does_not_exist' }, { agent: ag });",
-  "const cfg = JSON.parse(fs.readFileSync(process.env.DSH_HOME + '/dsh-toolgate.json', 'utf8'));",
+  "const cfg = JSON.parse(fs.readFileSync(process.env.DSH_HOME + '/dsh-ondemand-tools.json', 'utf8'));",
   "const ghost = !!(cfg.activated['session:s1'] && cfg.activated['session:s1'].does_not_exist);",
   "console.log(JSON.stringify({ installCount, afterCount, groupsAfter, reloaded, ghost }));",
 ].join('\n');
@@ -96,7 +96,7 @@ fs.writeFileSync(path.join(HOME, 'probe2.mjs'), probe2, 'utf8');
 let r2 = null;
 try {
   const dir2 = fs.mkdtempSync(path.join(HOME, 'run2-'));
-  fs.writeFileSync(path.join(dir2, 'dsh-toolgate.json'), JSON.stringify({ cfgVersion: 12, enabled: true, seam: 'restrict', residentGroups: ['core'], presetGroups: {}, decayTurns: 0, activated: {}, usage: {} }), 'utf8');
+  fs.writeFileSync(path.join(dir2, 'dsh-ondemand-tools.json'), JSON.stringify({ cfgVersion: 12, enabled: true, seam: 'restrict', residentGroups: ['core'], presetGroups: {}, decayTurns: 0, activated: {}, usage: {} }), 'utf8');
   const out2 = execFileSync(process.execPath, [path.join(HOME, 'probe2.mjs')], { encoding: 'utf8', env: { ...process.env, DSH_HOME: dir2 }, cwd: process.cwd() }).trim().split('\n').pop();
   r2 = JSON.parse(out2);
 } catch (e) { console.log('FAIL restrict 探针跑不起来：' + String(e.stderr || e.message).slice(0, 500)); fails.push('restrict 探针异常'); }

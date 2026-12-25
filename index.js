@@ -1,10 +1,10 @@
-// index.js — dsh-toolgate 独立插件入口（工具按需加载）。
+// index.js — dsh-ondemand-tools 独立插件入口（工具按需加载）。
 // 独立运行：不依赖「AGI 探索 2048」主插件的任何模块或服务。
-// 单向联动：通过 ctx.provide('dshToolgate', api) 暴露只读/配置接口，主插件可经 ctx.get('dshToolgate') 联动；本插件从不查找主插件服务。
+// 单向联动：通过 ctx.provide('dshOndemandTools', api) 暴露只读/配置接口，主插件可经 ctx.get('dshOndemandTools') 联动；本插件从不查找主插件服务。
 import fs from 'node:fs';
 import { createToolGate } from './toolgate.js';
 
-export const name = 'dsh-toolgate';
+export const name = 'dsh-ondemand-tools';
 export const inject = ['tools', 'systemPrompt'];
 
 const readVersion = () => {
@@ -27,7 +27,7 @@ export function buildToolgateApi(gate, version = VERSION) {
     catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 300) }; }
   };
   return {
-    pluginName: 'dsh-toolgate',
+    pluginName: 'dsh-ondemand-tools',
     version,
     kind: 'toolgate-extension',
     panelState: () => pack(() => gate.panelState()),
@@ -37,7 +37,7 @@ export function buildToolgateApi(gate, version = VERSION) {
 }
 
 export function apply(ctx, config = {}) {
-  const warn = (m) => { try { if (ctx.logger && typeof ctx.logger.warn === 'function') ctx.logger.warn('[dsh-toolgate] ' + m); else console.warn('[dsh-toolgate] ' + m); } catch {} };
+  const warn = (m) => { try { if (ctx.logger && typeof ctx.logger.warn === 'function') ctx.logger.warn('[dsh-ondemand-tools] ' + m); else console.warn('[dsh-ondemand-tools] ' + m); } catch {} };
   let gate = null;
   try {
     gate = createToolGate(ctx, { logger: (m) => { try { console.warn(m); } catch {} } });
@@ -45,9 +45,9 @@ export function apply(ctx, config = {}) {
     warn('门控挂载失败：' + String((e && e.message) || e));
   }
   const api = buildToolgateApi(gate, VERSION);
-  // 单向联动接口：主插件用 ctx.get('dshToolgate') 读取，本扩展不反向 require 主插件任何东西。
+  // 单向联动接口：主插件用 ctx.get('dshOndemandTools') 读取，本扩展不反向 require 主插件任何东西。
   if (typeof ctx.provide === 'function') {
-    try { ctx.provide('dshToolgate', api); } catch (e) { warn('provide dshToolgate 失败：' + String((e && e.message) || e)); }
+    try { ctx.provide('dshOndemandTools', api); } catch (e) { warn('provide dshOndemandTools 失败：' + String((e && e.message) || e)); }
   }
 
   // 独立插件自己的配置页走自己的 HTTP 接口（没有 webServer 的 headless profile 下门控照常工作，只跳过 HTTP 页接口）。
@@ -57,10 +57,10 @@ export function apply(ctx, config = {}) {
     try {
       const regOne = (path, handler) => {
         const off = server.register({ kind: 'exact', path, handler });
-        if (typeof off === 'function' && typeof ctx.effect === 'function') ctx.effect(() => off, 'dsh-toolgate http ' + path);
+        if (typeof off === 'function' && typeof ctx.effect === 'function') ctx.effect(() => off, 'dsh-ondemand-tools http ' + path);
       };
-      regOne('/api/dsh-toolgate/state', (_req, res) => sendJson(res, 200, api.panelState()));
-      regOne('/api/dsh-toolgate/act', (req, res) => {
+      regOne('/api/dsh-ondemand-tools/state', (_req, res) => sendJson(res, 200, api.panelState()));
+      regOne('/api/dsh-ondemand-tools/act', (req, res) => {
         try {
           const url = new URL(req.url || '/', 'http://local');
           const op = String(url.searchParams.get('op') || '');

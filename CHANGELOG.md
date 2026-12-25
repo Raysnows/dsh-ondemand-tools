@@ -1,12 +1,9 @@
-# 更新记录（dsh-toolgate）
+# 更新记录（dsh-ondemand-tools）
 
 > 最后更新：2026-12-25
 
-## 1.0.0（2026-12-25）
+## 1.0.0（2026-12-25，定稿命名）
 
-- 从「AGI 探索 2048」内置的 `toolgate.js` / `sdkfold.js` / `catalogdelta.js` 拆分为**独立插件包与独立 git 仓库** `dsh-toolgate`。
-- 新增独立入口 `index.js`：`createToolGate` 门控挂载 + `ctx.provide('dshToolgate')` 联动服务 + 自带 HTTP 接口 `/api/dsh-toolgate/state`、`/api/dsh-toolgate/act`（无 `webServer` 的 profile 自动只跑门控）。
-- 新增独立前端 `client.js`：自带 `settings.section`「工具按需加载」配置页与图标，样式内联，不依赖主插件页面。
-- 配置文件改为 `$DSH_HOME/dsh-toolgate.json`，首次启动自动继承旧 `agi-toolgate.json`（旧文件不动）。
-- 默认配置：`seam: 'surface'`、`presetGroups.yuansheng: []`、`dropOutputTypes: true`（含 DSH 0.4 `=> Promise<...>` 返回值折叠）。
-- 迁移 13 套原有门控测试并去掉全部绝对路径硬编码；新增独立服务/HTTP、旧配置迁移、独立 client 页测试；`npm test` 一键全跑。
+- **正式定名 `dsh-ondemand-tools`**：原名候选 `dsh-toolgate` 经核查虽 npm 裸名未注册，但会与 `@jidekaixin2dian/dsh-toolgate` 的 loader 行 `id: dsh-toolgate` 硬撞，且易与同类包 `dsh-tool-gate` 混淆。故包名、仓库目录、loader 行 `id`、插件 `name`、服务名 `dshOndemandTools`、HTTP `/api/dsh-ondemand-tools/*`、设置页 id、配置文件 `dsh-ondemand-tools.json` 全部统一为 `dsh-ondemand-tools` 命名空间。
+- 配置继承：`dsh-ondemand-tools.json` 不存在时，依次继承旧的 `dsh-toolgate.json` 或 `agi-toolgate.json`（旧文件不动）；新增三种继承优先级回归测试。
+- 从「AGI 探索 2048」拆出：自带 `index.js`（门控 + `ctx.provide` 联动服务 + HTTP 接口）、独立 `client.js` 设置页、13 套迁移门控测试与独立服务/迁移/客户端测试，`npm test` 一键全跑。

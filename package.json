@@ -1,7 +1,7 @@
 {
-  "name": "dsh-toolgate",
+  "name": "dsh-ondemand-tools",
   "version": "1.0.0",
-  "description": "DeepSeek Harness 工具按需加载独立插件：核心工具常驻，其余按组用 tool_search 按需检索加载；支持 TS/Python SDK 声明瘦身与技能目录增量（dsh-toolgate）。",
+  "description": "DeepSeek Harness 工具按需加载独立插件：核心工具常驻，其余按组用 tool_search 按需检索加载；支持 TS/Python SDK 声明瘦身与技能目录增量（dsh-ondemand-tools）。",
   "type": "module",
   "main": "index.js",
   "icon": "./icon.svg",

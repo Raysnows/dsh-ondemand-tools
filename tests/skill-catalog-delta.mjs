@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 const { buildCatalogDelta } = await import(process.env.DTG_PLUGIN_URL + '/catalogdelta.js');
 process.env.DSH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'agiep-catdelta-'));
-fs.writeFileSync(path.join(process.env.DSH_HOME, 'dsh-toolgate.json'), JSON.stringify({ cfgVersion: 13, enabled: true, seam: 'surface', residentGroups: ['core'], presetGroups: {}, decayTurns: 0, activated: {}, usage: {} }), 'utf8');
+fs.writeFileSync(path.join(process.env.DSH_HOME, 'dsh-ondemand-tools.json'), JSON.stringify({ cfgVersion: 13, enabled: true, seam: 'surface', residentGroups: ['core'], presetGroups: {}, decayTurns: 0, activated: {}, usage: {} }), 'utf8');
 const { createToolGate } = await import(process.env.DTG_PLUGIN_URL + '/toolgate.js');
 const long = (s) => (s + ' ').repeat(30).trim();
 const keeps = Array.from({ length: 10 }, (_, i) => ({ name: 'keep' + i, description: long('keep skill ' + i) }));

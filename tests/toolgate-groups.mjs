@@ -9,7 +9,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'agiep-tgg-'));
 fs.copyFileSync(path.join(here, 'fixtures', 'toolgate-groups-probe.mjs'), path.join(HOME, 'probe.mjs'));
 const dir = fs.mkdtempSync(path.join(HOME, 'run-'));
-fs.writeFileSync(path.join(dir, 'dsh-toolgate.json'), JSON.stringify({ cfgVersion: 12, enabled: true, seam: 'surface', residentGroups: ['core'], presetGroups: {}, decayTurn: 0, activated: {}, usage: {} }), 'utf8');
+fs.writeFileSync(path.join(dir, 'dsh-ondemand-tools.json'), JSON.stringify({ cfgVersion: 12, enabled: true, seam: 'surface', residentGroups: ['core'], presetGroups: {}, decayTurn: 0, activated: {}, usage: {} }), 'utf8');
 const raw = execFileSync(process.execPath, [path.join(HOME, 'probe.mjs')], { encoding: 'utf8', env: { ...process.env, DSH_HOME: dir }, cwd: process.cwd() }).trim().split('\n').pop();
 const out = JSON.parse(raw);
 const unknown = out.groups.filter(g => /^未登记来源/.test(g.label) || g.id.startsWith('auto:'));

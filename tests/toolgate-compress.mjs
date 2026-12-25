@@ -14,7 +14,7 @@ fs.writeFileSync(path.join(HOME, 'probe.mjs'), probe, 'utf8');
 
 function run(on) {
   const dir = fs.mkdtempSync(path.join(HOME, 'run-'));
-  fs.writeFileSync(path.join(dir, 'dsh-toolgate.json'), JSON.stringify({
+  fs.writeFileSync(path.join(dir, 'dsh-ondemand-tools.json'), JSON.stringify({
     cfgVersion: 12, enabled: true, mode: 'active', seam: 'surface', searchName: 'tool_search',
     residentGroups: ['core'], presetGroups: {},
     groups: { core: { name: '核心', match: ['read', 'diagram_apply'] }, network: { name: '网络', match: ['web_search'] } },

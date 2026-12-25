@@ -1,4 +1,4 @@
-# dsh-toolgate 独立插件：bundle patch 只挂载自身，不改宿主其它插件配置。
+# dsh-ondemand-tools 独立插件：bundle patch 只挂载自身，不改宿主其它插件配置。
 - insert:
-    - id: dsh-toolgate
-      name: dsh-toolgate
+    - id: dsh-ondemand-tools
+      name: dsh-ondemand-tools

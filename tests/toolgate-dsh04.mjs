@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 process.env.DSH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'agiep-dsh04-tg-'));
-const seed = path.join(process.env.DSH_HOME, 'dsh-toolgate.json');
+const seed = path.join(process.env.DSH_HOME, 'dsh-ondemand-tools.json');
 fs.writeFileSync(seed, JSON.stringify({ cfgVersion: 13, enabled: true, seam: 'surface', residentGroups: ['core'], presetGroups: {}, decayTurns: 0, activated: {}, usage: {} }), 'utf8');
 const { createToolGate } = await import(process.env.DTG_PLUGIN_URL + '/toolgate.js');
 const { parseSdkEntries, filterSdkTools } = await import(process.env.DTG_PLUGIN_URL + '/sdkfold.js');

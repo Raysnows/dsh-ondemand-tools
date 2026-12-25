@@ -42,7 +42,7 @@ const probe = [
   "const afterAll = declaredOf(await assemble());",
   "const stNow = [...gate.states.values()][0];",
   "const panel = gate.panelState();",
-  "const saved = JSON.parse(fs.readFileSync(process.env.DSH_HOME + '/dsh-toolgate.json', 'utf8'));",
+  "const saved = JSON.parse(fs.readFileSync(process.env.DSH_HOME + '/dsh-ondemand-tools.json', 'utf8'));",
   "console.log(JSON.stringify({ before, afterQuery, afterAll, activated: [...stNow.activated.keys()], statusQuery: rQuery.matched.map((m) => m.status), statusNames: rNames.matched.map((m) => m.status), statusGroup: rGroup.matched.map((m) => m.status), statusAgi: rAgi.matched.map((m) => m.status), groups: panel.groups.map((g) => ({ id: g.id, label: g.label, size: g.size, sample: g.sample })), saved: { cfgVersion: saved.cfgVersion, protect: saved.protect, activated: saved.activated, agi: saved.groups.agi, tools: saved.groups.tools, ops: saved.groups.ops, builtinAgents: saved.groups.builtinAgents }, warnings }));",
 ].join('\n');
 fs.writeFileSync(path.join(HOME, 'probe.mjs'), probe, 'utf8');
@@ -56,7 +56,7 @@ const cfg = {
   activated: { 'session:s1': { agi: 1, tools: 1 } }, usage: { 'session:s1': { agi: 1, tools: 1 } },
 };
 const dir = fs.mkdtempSync(path.join(HOME, 'run-'));
-fs.writeFileSync(path.join(dir, 'dsh-toolgate.json'), JSON.stringify(cfg), 'utf8');
+fs.writeFileSync(path.join(dir, 'dsh-ondemand-tools.json'), JSON.stringify(cfg), 'utf8');
 let out;
 try {
   out = JSON.parse(execFileSync(process.execPath, [path.join(HOME, 'probe.mjs')], { encoding: 'utf8', env: { ...process.env, DSH_HOME: dir }, cwd: process.cwd() }).trim().split('\n').pop());

@@ -15,7 +15,7 @@ import path from 'node:path';
 
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'agiep-twoagents-'));
 process.env.DSH_HOME = HOME;
-fs.writeFileSync(path.join(HOME, 'dsh-toolgate.json'), JSON.stringify({
+fs.writeFileSync(path.join(HOME, 'dsh-ondemand-tools.json'), JSON.stringify({
   cfgVersion: 12, enabled: true, mode: 'active', searchName: 'tool_search',
   residentGroups: ['core'], presetGroups: { yuansheng: ['*'] }, decayTurns: 0,
   seam: 'surface', activated: {}, usage: {},

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'agiep-tg-'));
-fs.writeFileSync(path.join(HOME, 'dsh-toolgate.json'), JSON.stringify({
+fs.writeFileSync(path.join(HOME, 'dsh-ondemand-tools.json'), JSON.stringify({
   cfgVersion: 10, enabled: true, mode: 'active', searchName: 'tool_search',
   residentGroups: ['core'], activated: { 'session:s1': {} }, usage: { 'session:s1': {} }, decayTurns: 2,
   // 显式写空数组 = 这个模式不做全组常驻（不写的话会套用 v10 默认的 yuansheng:['*']，

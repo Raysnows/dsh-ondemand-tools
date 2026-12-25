@@ -27,7 +27,7 @@ const legacy = {
   activated: {},
   usage: {},
 };
-fs.writeFileSync(path.join(HOME, 'dsh-toolgate.json'), JSON.stringify(legacy), 'utf8');
+fs.writeFileSync(path.join(HOME, 'dsh-ondemand-tools.json'), JSON.stringify(legacy), 'utf8');
 
 const { createToolGate } = await import(process.env.DTG_PLUGIN_URL + '/toolgate.js?t=' + Date.now());
 
@@ -70,7 +70,7 @@ for (const fn of handlers.get('system-prompt/assemble') || []) {
 const text = (out.sections.find((s) => s.name === 'tools:sdk') || {}).text || '';
 
 const panel = gate.panelState();
-const saved = JSON.parse(fs.readFileSync(path.join(HOME, 'dsh-toolgate.json'), 'utf8'));
+const saved = JSON.parse(fs.readFileSync(path.join(HOME, 'dsh-ondemand-tools.json'), 'utf8'));
 const officeGroup = panel.groups.find((g) => g.id === 'office');
 const fails = [];
 if (panel.seam !== 'surface') fails.push('有 visible 时 surface 应保留，实际 ' + panel.seam);

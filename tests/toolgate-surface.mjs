@@ -12,7 +12,7 @@ fs.writeFileSync(path.join(HOME, 'probe.mjs'), probe, 'utf8');
 
 function run(mode) {
   const dir = fs.mkdtempSync(path.join(HOME, 'run-'));
-  fs.writeFileSync(path.join(dir, 'dsh-toolgate.json'), JSON.stringify({
+  fs.writeFileSync(path.join(dir, 'dsh-ondemand-tools.json'), JSON.stringify({
     cfgVersion: 10, enabled: true, mode: 'active', searchName: 'tool_search',
     residentGroups: ['core'], presetGroups: { yuansheng: [] }, decayTurns: 0,
     seam: mode, activated: {}, usage: {},

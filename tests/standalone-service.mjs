@@ -20,7 +20,7 @@ const ctx = {
   systemPrompt: { section: () => () => {} },
   on: (ev, fn) => { hookCount++; if (!handlers.has(ev)) handlers.set(ev, []); handlers.get(ev).push(fn); return () => {}; },
   effect: (fn) => { try { const d = fn(); return typeof d === 'function' ? d : () => {}; } catch { return () => {}; } },
-  provide: (name, val) => { if (name === 'dshToolgate') provided = val; },
+  provide: (name, val) => { if (name === 'dshOndemandTools') provided = val; },
   get: (name) => {
     if (name === 'dsh-agi-exp2048' || name === 'agiepToolgate') throw new Error('独立插件不应查找主插件服务');
     if (name === 'webServer') return { register: ({ path: p, handler }) => { routes.set(p, handler); return () => routes.delete(p); } };
@@ -30,8 +30,8 @@ const ctx = {
 };
 const mod = await import('../index.js');
 const ret = mod.apply(ctx, {});
-ok('apply 返回服务 api 且导出 name/inject', ret && ret.pluginName === 'dsh-toolgate' && mod.name === 'dsh-toolgate' && Array.isArray(mod.inject));
-ok('通过 ctx.provide 注册 dshToolgate 服务供主插件单向联动', !!provided && provided.kind === 'toolgate-extension');
+ok('apply 返回服务 api 且导出 name/inject', ret && ret.pluginName === 'dsh-ondemand-tools' && mod.name === 'dsh-ondemand-tools' && Array.isArray(mod.inject));
+ok('通过 ctx.provide 注册 dshOndemandTools 服务供主插件单向联动', !!provided && provided.kind === 'toolgate-extension');
 ok('未查找主插件服务且挂上了门控事件', hookCount > 0);
 
 const makeHookMap = () => { const m = new Map(); return { m, on: (ev, fn) => { if (!m.has(ev)) m.set(ev, []); m.get(ev).push(fn); return () => {}; } }; };
@@ -41,7 +41,7 @@ for (const fn of (handlers.get('agent/created') || [])) await fn({ agent: ag });
 const ps = provided.panelState();
 ok('panelState 正常返回分组与启用状态', ps.ok === true && Array.isArray(ps.groups) && ps.groups.length > 0, 'groups=' + (ps.groups || []).length);
 const offRes = provided.setConfig({ enabled: false });
-ok('setConfig 可关闭门控并落盘 dsh-toolgate.json', offRes.enabled === false && JSON.parse(fs.readFileSync(path.join(home, 'dsh-toolgate.json'), 'utf8')).enabled === false);
+ok('setConfig 可关闭门控并落盘 dsh-ondemand-tools.json', offRes.enabled === false && JSON.parse(fs.readFileSync(path.join(home, 'dsh-ondemand-tools.json'), 'utf8')).enabled === false);
 provided.setConfig({ enabled: true });
 
 const callHttp = async (p, query = {}) => {
@@ -52,11 +52,11 @@ const callHttp = async (p, query = {}) => {
   await routes.get(p)(req, res);
   return { status, json: JSON.parse(body) };
 };
-const s1 = await callHttp('/api/dsh-toolgate/state');
+const s1 = await callHttp('/api/dsh-ondemand-tools/state');
 ok('独立 HTTP /state 接口返回 200 与门控状态', s1.status === 200 && s1.json.ok === true && Array.isArray(s1.json.groups));
-const s2 = await callHttp('/api/dsh-toolgate/act', { op: 'toolset', payload: JSON.stringify({ enabled: false }) });
+const s2 = await callHttp('/api/dsh-ondemand-tools/act', { op: 'toolset', payload: JSON.stringify({ enabled: false }) });
 ok('独立 HTTP /act toolset 生效', s2.status === 200 && s2.json.enabled === false);
-const bad = await callHttp('/api/dsh-toolgate/act', { op: 'nope' });
+const bad = await callHttp('/api/dsh-ondemand-tools/act', { op: 'nope' });
 ok('未知 op 返回 400', bad.status === 400);
 
 // 源码零反向依赖检查

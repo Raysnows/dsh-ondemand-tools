@@ -15,8 +15,8 @@ const SEARCH = 'tool_search'
 const CALL = 'tool_call'
 // 认 DSH_HOME：不认的话，任何用临时目录跑的用例都会写进真实用户配置（这件事真的发生过一次）
 const DSH_HOME = process.env.DSH_HOME || join(homedir(), '.dsh')
-const CONFIG_PATH = join(DSH_HOME, 'dsh-toolgate.json')
-const LEGACY_CONFIG_PATH = join(DSH_HOME, 'agi-toolgate.json')
+const CONFIG_PATH = join(DSH_HOME, 'dsh-ondemand-tools.json')
+const LEGACY_CONFIG_PATHS = [join(DSH_HOME, 'dsh-toolgate.json'), join(DSH_HOME, 'agi-toolgate.json')]
 
 /**
  * 保护名单：只放内置核心与门控自身。
@@ -229,9 +229,10 @@ function clip(t, max = 90) {
  * @param {{logger?: (m: string) => void}} [opts]
  */
 export function createToolGate(ctx, opts = {}) {
-  // 从主插件内置版拆出后首次启动：若还没有独立配置文件但存在旧 agi-toolgate.json，完整继承一次（旧文件原样保留）
-  if (!existsSync(CONFIG_PATH) && existsSync(LEGACY_CONFIG_PATH)) {
-    try { writeJson(CONFIG_PATH, JSON.parse(readFileSync(LEGACY_CONFIG_PATH, 'utf8'))) } catch { /* 旧文件损坏则用默认 */ }
+  // 首次启动继承：优先继承过渡配置 dsh-toolgate.json，再继承主插件内置版 agi-toolgate.json（旧文件一律原样保留）
+  if (!existsSync(CONFIG_PATH)) {
+    const src = LEGACY_CONFIG_PATHS.find((p) => existsSync(p));
+    if (src) { try { writeJson(CONFIG_PATH, JSON.parse(readFileSync(src, 'utf8'))) } catch { /* 旧文件损坏则用默认 */ } }
   }
   if (!existsSync(CONFIG_PATH)) writeJson(CONFIG_PATH, DEFAULT_CONFIG)
   const rawCfg = readJson(CONFIG_PATH, {})
@@ -360,7 +361,7 @@ export function createToolGate(ctx, opts = {}) {
   const groups = Object.assign({}, DEFAULT_CONFIG.groups, cfg.groups || {})
   const aliases = Object.assign({}, DEFAULT_CONFIG.aliases, cfg.aliases || {})
   const resident = () => new Set(Array.isArray(cfg.residentGroups) ? cfg.residentGroups : DEFAULT_CONFIG.residentGroups)
-  const warn = (m) => { try { const f = opts.logger || ((s) => ctx.logger?.warn?.(s)); f('[agiep-toolgate] ' + m) } catch {} }
+  const warn = (m) => { try { const f = opts.logger || ((s) => ctx.logger?.warn?.(s)); f('[dsh-ondemand-tools] ' + m) } catch {} }
   // DSH 0.3 删了 tools.schemas/definitions，但 surface 接缝还有第二条路：tools.visible(agent)
   // 回的是 ToolDefinition，schema 直接从里面投影（见 schemasOf）。0.3 的 PTC 根注册表按自己的
   // bindingEntries 渲染 tools:sdk，**不认 restrict**——所以这里不能再退回 restrict，否则工具藏了
@@ -759,7 +760,7 @@ export function createToolGate(ctx, opts = {}) {
           return { kind: 'deny', reason: '工具「' + n + '」当前不可见（已加载「' + labelOf(gid) + '」整组，下一步直接可用）。下一步直接可用，不用再搜。' }
         } catch (e) {
           // 任何执行侧异常（PTC、别的模式、宿主版本差异）都不往下游丢：加载已经做完，回一句可用的提示
-          try { ctx.logger?.warn?.('[agiep-toolgate] autoRun failed: ' + (e && e.message)) } catch {}
+          try { ctx.logger?.warn?.('[dsh-ondemand-tools] autoRun failed: ' + (e && e.message)) } catch {}
           return { kind: 'deny', reason: '工具「' + (n || '?') + '」已加载「' + labelOf(gid) + '」整组（本模式无法当步执行被藏工具，下一步直接可用）。' }
         }
       }))
@@ -1376,7 +1377,7 @@ export function createToolGate(ctx, opts = {}) {
   // 给模型的提示：这个会话里有几组没加载（只报名字，不占版面）
   try {
     ctx.systemPrompt.section({
-      name: 'agiep-toolgate',
+      name: 'dsh-ondemand-tools:prompt',
       order: 702,
       text: (sub) => {
         if (cfg.enabled === false) return ''

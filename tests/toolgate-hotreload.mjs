@@ -1,7 +1,7 @@
 process.env.DTG_PLUGIN_URL = process.env.DTG_PLUGIN_URL || new URL('..', import.meta.url).href.replace(/\/$/, '');
 // 工具门控热重载回归（2026-12-18）：
 // 现场：改完插件 sync 到 profile，DSH 热重载插件（进程没重启）。已存在的会话不会重发 agent/created，
-// 新实例的 states 是空的 → 装配时找不到 state → agiep-toolgate 退化成常量提示、tools:sdk 回到全量
+// 新实例的 states 是空的 → 装配时找不到 state → dsh-ondemand-tools:prompt 退化成常量提示、tools:sdk 回到全量
 // （实测 14:22 本会话 185,157 字符 / 152 个工具；调用一次 tool_search 也救不回新的实例）。
 // 断言：没有 agent/created 时，第一次 section 回调 / 第一次 system-prompt/assemble 都能就地补装 state 并过滤。
 // 跑法：node tests/toolgate-hotreload.mjs
@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 process.env.DSH_HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'agiep-hotreload-'));
-fs.writeFileSync(path.join(process.env.DSH_HOME, 'dsh-toolgate.json'), JSON.stringify({ cfgVersion: 13, enabled: true, seam: 'surface', residentGroups: ['core'], presetGroups: {}, decayTurns: 0, activated: {}, usage: {} }), 'utf8');
+fs.writeFileSync(path.join(process.env.DSH_HOME, 'dsh-ondemand-tools.json'), JSON.stringify({ cfgVersion: 13, enabled: true, seam: 'surface', residentGroups: ['core'], presetGroups: {}, decayTurns: 0, activated: {}, usage: {} }), 'utf8');
 const { createToolGate } = await import(process.env.DTG_PLUGIN_URL + '/toolgate.js');
 const NAMES = ['read', 'web_fetch', 'document_render'];
 const def = (name) => ({ name, description: name + ' desc', parameters: { type: 'object', properties: {} }, output: { schema: {} } });
@@ -31,8 +31,8 @@ const fails = [];
 // 1) 没有 agent/created：section 回调先被调用（真实装配的第 1 步）→ 必须就地补装 state 并给出组表
 {
   const { gate, ag, sections } = makeGate(true);
-  const sec = sections.find((s) => s.name === 'agiep-toolgate');
-  if (!sec) { fails.push('没有注册 agiep-toolgate section'); }
+  const sec = sections.find((s) => s.name === 'dsh-ondemand-tools:prompt');
+  if (!sec) { fails.push('没有注册 dsh-ondemand-tools:prompt section'); }
   else {
     const txt = sec.text({ agent: ag, session: ag.session, scope: ag });
     if (!/其余 \d+ 组是「/.test(txt)) fails.push('section 回调没有补装 state，仍是常量提示：' + txt);
