@@ -4,7 +4,7 @@
 //   1) 核心工具写死保护名单，任何配置都不会被藏；
 //   2) 作用域只有两档：仅当前会话 / 全局（没有 cwd 这一档）；
 //   3) 关掉插件时立即撤掉 restrict，工具表恢复全量，不用重启。
-import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync, readdirSync, statSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -38,45 +38,72 @@ export const CORE_PROTECT = [
  * 结果缓存 60 秒：装了新插件不用改配置，重新打开面板就会重新扫。
  */
 const HERE = dirname(fileURLToPath(import.meta.url))
-// 缓存按「这次要查的工具集」分开存：以前是一份全局缓存，谁先来就把别人的结果挤掉，
-// 于是每刷新一次面板都得重扫 350+ 个包（实测 944ms，冷启动卡在面板上）。
-// 另外进程内只扫一次就够：装了新插件要重扫，面板上有「重新扫描」——这里给 10 分钟 TTL 兜底。
 let srcIndex = { at: 0, key: '', map: new Map() }
-function scanToolSources(wanted) {
+/**
+ * 真·来源索引：只扫 node_modules（跟随 link: 符号链接并用 realpath 去重）。
+ * 强证据优先：先收 `.register({ ... name: 'xxx' })` 注册调用块里的名字，避免把分组配置/说明文字里的工具名错算给别人；
+ * 弱兜底只认 `name: 'xxx'` 字段写法。缓存按「工具名集合 key + 30 秒 TTL」失效：新装/移除工具导致工具集变化立刻重扫。
+ */
+export function scanToolSources(wanted, opts = {}) {
   const now = Date.now()
   const key = wanted.slice().sort().join('\u0001')
-  if (srcIndex.key === key && now - srcIndex.at < 600_000) return srcIndex.map
-  const map = new Map()
-  const fallback = new Map()
-  const root = join(HERE, '..')
+  if (!opts.force && srcIndex.key === key && now - srcIndex.at < 30_000) return srcIndex.map
+  const strong = new Map()
+  const literal = new Map()
   const want = new Set(wanted)
-  const SELF = 'dsh-agi-exp2048'
-  const OWN = /^(experience_|dialectic_|jargon_|team_|tool_|subagent$|send_message$|list_agents$|wait_agent$)/
+  const roots = []
+  const addRoot = (r) => { if (r && existsSync(r) && !roots.includes(r)) roots.push(r) }
+  // 从本模块位置向上收集所有祖先 node_modules（兼容 pnpm .pnpm 虚拟目录与 hoisted 两种布局）
+  for (let d = HERE; ; d = dirname(d)) {
+    if (d.endsWith('node_modules')) addRoot(d)
+    const next = dirname(d)
+    if (!next || next === d) break
+  }
+  // 再补 pnpm 虚拟商店里未提升到顶层 node_modules 的插件包目录
+  for (const r of [...roots]) {
+    try {
+      const pnpmDir = join(r, '.pnpm')
+      if (!existsSync(pnpmDir)) continue
+      for (const e of readdirSync(pnpmDir, { withFileTypes: true })) {
+        if (e.name.startsWith('.') || !/dsh/i.test(e.name)) continue
+        addRoot(join(pnpmDir, e.name, 'node_modules'))
+      }
+    } catch {}
+  }
+  try { addRoot(join(HERE, 'node_modules')) } catch {}
+  if (!roots.length) { srcIndex = { at: now, key, map: new Map() }; return srcIndex.map }
+  const seenDirs = new Set()
   const visit = function (dir, depth) {
+    let real = dir
+    try { real = realpathSync(dir) } catch { return }
+    if (seenDirs.has(real)) return
+    seenDirs.add(real)
     let entries = []
     try { entries = readdirSync(dir, { withFileTypes: true }) } catch { return }
     for (const e of entries) {
-      if (!e.isDirectory() || e.name === 'node_modules' || e.name.startsWith('.')) continue
-      const sub = join(dir, e.name)
-      if (e.name.startsWith('@') && depth < 1) { visit(sub, depth + 1); continue }
-      let pkg = ''
-      let isPlugin = false
+      const name = e.name
+      if (!name || name.startsWith('.') || name === 'test' || name === 'tests' || name === '__tests__' || name === 'fixtures' || name === 'node_modules') continue
+      let isDir = e.isDirectory()
+      if (!isDir && e.isSymbolicLink()) { try { isDir = statSync(join(dir, name)).isDirectory() } catch { isDir = false } }
+      if (!isDir) continue
+      const sub = join(dir, name)
+      if (name.startsWith('@') && depth < 1) { visit(sub, depth + 1); continue }
+      let pkg = '', isPlugin = false
       try {
         const pj = JSON.parse(readFileSync(join(sub, 'package.json'), 'utf8'))
         pkg = String(pj.name || '')
-        // 只有 DSH 插件才可能注册工具：普通依赖（puppeteer / lodash / aws-sdk…）扫了也是白读
         isPlugin = !!pj.dsh || /^(@[^/]+\/)?dsh-/.test(pkg)
       } catch { pkg = '' }
-      if (!pkg) { if (depth < 1) visit(sub, depth + 1); continue }
-      if (!isPlugin) continue
+      if (!pkg || !isPlugin) continue
       const files = []
       const collect = function (d, d2) {
         let list = []
         try { list = readdirSync(d, { withFileTypes: true }) } catch { return }
         for (const x of list) {
-          if (x.isDirectory()) { if (x.name !== 'node_modules' && d2 < 3) collect(join(d, x.name), d2 + 1); continue }
-          if (!/\.(js|mjs|cjs)$/.test(x.name)) continue
+          if (x.name.startsWith('.') || x.name === 'node_modules' || x.name === 'test' || x.name === 'tests' || x.name === '__tests__' || x.name === 'fixtures') continue
           const full = join(d, x.name)
+          if (x.isDirectory() || x.isSymbolicLink()) { try { if (statSync(full).isDirectory() && d2 < 3) collect(full, d2 + 1) } catch {} continue }
+          if (!/\.(js|mjs|cjs)$/.test(x.name)) continue
           try { if (statSync(full).size > 3 * 1024 * 1024) continue } catch { continue }
           files.push(full)
         }
@@ -85,33 +112,20 @@ function scanToolSources(wanted) {
       for (const file of files) {
         let text = ''
         try { text = readFileSync(file, 'utf8') } catch { continue }
-        const re = /name:\s*['"]([a-z][a-z0-9_]{2,60})['"]/g
         let m
-        while ((m = re.exec(text))) {
-          const n = m[1]
-          if (!want.has(n) || map.has(n)) continue
-          map.set(n, pkg)
-        }
-        // 兜底只记下来，等所有包扫完再补（字面量命中优先，免得别的包在说明文字里提到这个名字就抢走）
-        for (const n of want) {
-          if (map.has(n)) continue
-          if (text.indexOf(n) < 0) continue
-          if (!fallback.has(n)) fallback.set(n, pkg)
-        }
+        const strongRe = /\.register\(\s*\{[\s\S]{0,500}?\bname:\s*['"]([a-z][a-z0-9_]{2,60})['"]/g
+        while ((m = strongRe.exec(text))) { const n = m[1]; if (want.has(n) && !strong.has(n)) strong.set(n, pkg) }
+        const litRe = /\bname:\s*['"]([a-z][a-z0-9_]{2,60})['"]/g
+        while ((m = litRe.exec(text))) { const n = m[1]; if (want.has(n) && !strong.has(n) && !literal.has(n)) literal.set(n, pkg) }
       }
     }
   }
-  visit(root, 0)
-  for (const [n, pkg] of fallback) {
-    if (map.has(n)) continue
-    // 兜底不认自家的说明文字：本插件别名表里提到过 diagram_read / document_render 之类，不能因此把它们算成自己的
-    if (pkg === SELF && !OWN.test(n)) continue
-    map.set(n, pkg)
-  }
+  for (const r of roots) visit(r, 0)
+  const map = new Map(strong)
+  for (const [n, pkg] of literal) if (!map.has(n)) map.set(n, pkg)
   srcIndex = { at: now, key, map }
   return map
 }
-
 /** 已知来源：前缀 → 是哪家插件的工具。没登记的前缀不猜，按「未登记来源：前缀」显示。 */
 export const SOURCES = {
   document_: { name: 'Office', pkg: 'dsh-tool-document' },
@@ -362,11 +376,12 @@ export function createToolGate(ctx, opts = {}) {
   const aliases = Object.assign({}, DEFAULT_CONFIG.aliases, cfg.aliases || {})
   const resident = () => new Set(Array.isArray(cfg.residentGroups) ? cfg.residentGroups : DEFAULT_CONFIG.residentGroups)
   const warn = (m) => { try { const f = opts.logger || ((s) => ctx.logger?.warn?.(s)); f('[dsh-ondemand-tools] ' + m) } catch {} }
+const toolsSvc = () => { try { const t = typeof ctx.get === 'function' ? ctx.get('tools') : null; if (t) return t } catch {} return ctx.tools }
   // DSH 0.3 删了 tools.schemas/definitions，但 surface 接缝还有第二条路：tools.visible(agent)
   // 回的是 ToolDefinition，schema 直接从里面投影（见 schemasOf）。0.3 的 PTC 根注册表按自己的
   // bindingEntries 渲染 tools:sdk，**不认 restrict**——所以这里不能再退回 restrict，否则工具藏了
   // 但声明还在，提示词反而更大。只有 visible 也没有时才退回 restrict。
-  if (cfg.seam === 'surface' && typeof ctx.tools.visible !== 'function' && typeof ctx.tools.schemas !== 'function') {
+  if (cfg.seam === 'surface' && typeof toolsSvc().visible !== 'function' && typeof toolsSvc().schemas !== 'function') {
     cfg.seam = 'restrict'
     warn('宿主既没有 tools.visible 也没有 tools.schemas，surface 接缝不可用，本轮退回 restrict')
   }
@@ -415,6 +430,8 @@ export function createToolGate(ctx, opts = {}) {
   /** 心跳周期：窗口里被丢的外部变更，最多等这么久补回来。 */
   const HEARTBEAT_MS = 10000
 
+  let localSrcMap = new Map()
+
   function groupIdOf(name) {
     let best, bestScore = -1
     for (const [id, g] of Object.entries(groups)) {
@@ -428,6 +445,9 @@ export function createToolGate(ctx, opts = {}) {
       if (score > bestScore) { bestScore = score; best = id }
     }
     if (best !== undefined) return best
+    // 未命中已配置分组时按「来源插件包」归组：同一包不同前缀的工具合成一组，不再拆成十几个同名小组
+    const owner = localSrcMap.get(name)
+    if (owner) return 'pkg:' + owner
     const cut = name.indexOf('_')
     return 'auto:' + (cut > 0 ? name.slice(0, cut) : name)
   }
@@ -435,20 +455,20 @@ export function createToolGate(ctx, opts = {}) {
   function labelOf(id, src) {
     const named = groups[id]?.name
     if (typeof named === 'string' && named) return named
-    if (!id.startsWith('auto:')) return id
-    const seg = id.slice(5)
-    const pkg = src && src.pkg ? src.pkg : ''
-    if (pkg) {
-      const hit = SOURCES[seg] || SOURCES[seg + '_']
-      return hit && hit.pkg === pkg ? hit.name : pkg
+    // pkg: 组以完整包名做标签（Map 键唯一 -> 标签必然唯一）；auto: 组用中文格式，与 npm 包名字符集不相交，永不重名
+    if (id.startsWith('pkg:')) return id.slice(4)
+    if (id.startsWith('auto:')) {
+      const seg = id.slice(5)
+      return seg === 'mcp' ? 'MCP 工具（动态）' : '其他 · ' + seg
     }
-    return '未登记来源：' + seg
+    return id
   }
   /** 一组工具到底来自哪个插件：先看组本身登记过没，再按成员前缀投票，投不出来就算内置。 */
   function sourceOf(id, members) {
     if (id === 'core') return { prefix: '', pkg: '内置（DSH 本体）', builtin: true }
+    if (id.startsWith('pkg:')) return { prefix: '', pkg: id.slice(4) }
     // 真来源优先：成员里票数最多的包名
-    const real = srcIndex.map
+    const real = localSrcMap
     if (real.size && Array.isArray(members)) {
       const tally = new Map()
       for (const name of members) { const pk = real.get(String(name)); if (pk) tally.set(pk, (tally.get(pk) || 0) + 1) }
@@ -647,7 +667,7 @@ export function createToolGate(ctx, opts = {}) {
 
   /** 宿主工具表视图：0.2 是 tools.view(agent)，0.3 把同一份东西改叫 tools.visible(agent) 且只回 Map。 */
   function viewOf(agent) {
-    const t = ctx.tools
+    const t = toolsSvc()
     if (typeof t.view === 'function') return t.view(agent)
     const visible = typeof t.visible === 'function' ? t.visible(agent) : new Map()
     return { visible, restrictableNames: [...visible.keys()] }
@@ -741,7 +761,7 @@ export function createToolGate(ctx, opts = {}) {
           if (cfg.autoRun !== false && typeof ctx.tools.execute === 'function' && exec?.agent) {
             const rawArgs = exec.arguments !== undefined ? exec.arguments : (exec.input !== undefined ? exec.input : {})
             const callId = String(exec.callId || 'auto') + '~gate'
-            const out = await ctx.tools.execute({
+            const out = await toolsSvc().execute({
               callId, name: n, arguments: rawArgs, agent: exec.agent,
               ...(exec.signal ? { signal: exec.signal } : {}),
               calls: [{ type: 'tool-call', id: callId, name: n, arguments: JSON.stringify(rawArgs) }],
@@ -847,6 +867,8 @@ export function createToolGate(ctx, opts = {}) {
         const keep = new Set([...view.restrictableNames].map(String))
         for (const n of knownDefs.keys()) if (!keep.has(n)) knownDefs.delete(n)
       }
+      // 先刷新来源索引（工具名集合变了立即重扫；新装插件的新工具立刻归入所属包组）
+      try { localSrcMap = opts.toolSources instanceof Map ? opts.toolSources : scanToolSources([...liveNames]) } catch (e) { warn('scanToolSources failed: ' + (e?.message ?? e)) }
       const catalog = []
       const bucket = new Map()
       for (const name of liveNames) {
@@ -1029,7 +1051,7 @@ export function createToolGate(ctx, opts = {}) {
    * 单调用和批量两种形状，审批/守卫/事件都按真工具名记录——所以不需要自己造执行器。
    */
   try {
-    ctx.tools.register({
+    toolsSvc().register({
       name: CALL,
       description: '按真名执行一个当前不可见的工具（参数照它自己的 schema 给）。审批、守卫、事件都记在真工具名下，执行后它所在的组会被加载。找不到名字就先 tool_search。',
       parameters: {
@@ -1062,7 +1084,7 @@ export function createToolGate(ctx, opts = {}) {
           if (e) { hit = { state: s, entry: e }; break; }
         }
         if (!hit) return { ok: false, error: '没有这个工具（或被别的插件藏了）：' + name + '。先 tool_search 查名字。' };
-        if (typeof ctx.tools.execute !== 'function') return { ok: false, error: '宿主没有 tools.execute，同轮执行用不了' };
+        if (typeof toolsSvc().execute !== 'function') return { ok: false, error: '宿主没有 tools.execute，同轮执行用不了' };
         // restrict 接缝要先加载它那一组（否则被自己的 deny 挡住）；surface 接缝不需要，
         // 点亮只会改写系统提示、废掉前缀缓存。
         if (cfg.seam !== 'surface') activate(hit.state, hit.entry.group, true);
@@ -1075,7 +1097,7 @@ export function createToolGate(ctx, opts = {}) {
           maxParallelToolCalls: 1,
         };
         try {
-          const executed = await ctx.tools.execute(input);
+          const executed = await toolsSvc().execute(input);
           const pick = (r) => {
             if (!r || typeof r !== 'object') return undefined;
             if (Array.isArray(r.results)) {
@@ -1212,7 +1234,7 @@ export function createToolGate(ctx, opts = {}) {
           const callId = 'gateprobe-' + Date.now();
           let out = null; let err = null;
           try {
-            out = await ctx.tools.execute({ callId, name, arguments: a,
+            out = await toolsSvc().execute({ callId, name, arguments: a,
               ...(exec && exec.signal ? { signal: exec.signal } : {}),
               ...(exec && exec.agent ? { agent: exec.agent } : {}),
               calls: [{ type: 'tool-call', id: callId, name, arguments: JSON.stringify(a) }], maxParallelToolCalls: 1 });
@@ -1254,7 +1276,7 @@ export function createToolGate(ctx, opts = {}) {
    *  0.2 用 ctx.tools.schemas()；0.3 删了它，改从 ctx.tools.visible(agent) 的 ToolDefinition 里投影。
    *  surface 接缝下不调 restrict，所以 visible 就是全量声明——这正是重渲染 tools:sdk 需要的全集。 */
   function schemasOf(scope, context) {
-    const t = ctx.tools
+    const t = toolsSvc()
     if (typeof t.schemas === 'function') {
       try { const s = t.schemas(scope, context && context.toolSet); if (Array.isArray(s) && s.length) return s } catch {}
     }
@@ -1279,7 +1301,7 @@ export function createToolGate(ctx, opts = {}) {
   }
   function outputSchemaOf(name, scope, toolSet) {
     try {
-      const def = typeof ctx.tools.get === 'function' ? ctx.tools.get(name, scope, toolSet) : null
+      const def = typeof toolsSvc().get === 'function' ? toolsSvc().get(name, scope, toolSet) : null
       const out = def && def.output && typeof def.output === 'object' ? def.output.schema : undefined
       return out === undefined ? {} : out
     } catch { return {} }
@@ -1483,5 +1505,11 @@ export function createToolGate(ctx, opts = {}) {
     return panelState()
   }
 
-  return { panelState, setGroup, setConfig, diag: () => cfg.diag === true, states }
+  /** 面板手动刷新：同步重读宿主工具表（含来源归属）再返回，不等 tools/change 或 10 秒心跳。 */
+  function refresh() {
+    for (const st of states.values()) { try { resync(st) } catch (e) { warn('refresh failed: ' + (e?.message ?? e)) } }
+    return panelState()
+  }
+
+  return { panelState, refresh, setGroup, setConfig, diag: () => cfg.diag === true, states }
 }

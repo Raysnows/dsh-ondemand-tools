@@ -31,6 +31,7 @@ export function buildToolgateApi(gate, version = VERSION) {
     version,
     kind: 'toolgate-extension',
     panelState: () => pack(() => gate.panelState()),
+    refresh: () => pack(() => (typeof gate.refresh === 'function' ? gate.refresh() : gate.panelState())),
     setConfig: (patch) => pack(() => gate.setConfig(patch || {})),
     setGroup: (id, on) => pack(() => gate.setGroup(String(id || ''), on === true)),
   };
@@ -57,13 +58,13 @@ export function apply(ctx, config = {}) {
       const server = webCtx.get('webServer');
       if (!server || typeof server.register !== 'function') return () => {};
       return ctx.effect(() => [
-        server.register({ kind: 'exact', path: '/api/dsh-ondemand-tools/state', handler: (_req, res) => sendJson(res, 200, api.panelState()) }),
+        server.register({ kind: 'exact', path: '/api/dsh-ondemand-tools/state', handler: (_req, res) => sendJson(res, 200, (api.refresh ? api.refresh() : api.panelState())) }),
         server.register({ kind: 'exact', path: '/api/dsh-ondemand-tools/act', handler: (req, res) => {
           try {
             const url = new URL(req.url || '/', 'http://local');
             const op = String(url.searchParams.get('op') || '');
             const payload = (() => { try { return JSON.parse(url.searchParams.get('payload') || '') || {}; } catch { return {}; } })();
-            if (op === 'toolstate') { sendJson(res, 200, api.panelState()); return; }
+            if (op === 'toolstate') { sendJson(res, 200, (api.refresh ? api.refresh() : api.panelState())); return; }
             if (op === 'toolset') { sendJson(res, 200, api.setConfig(payload)); return; }
             if (op === 'toolgroup') { sendJson(res, 200, api.setGroup(payload.id, payload.activated === true)); return; }
             sendJson(res, 400, { ok: false, error: '未知 op：' + op });
