@@ -1,0 +1,53 @@
+{
+  "name": "dsh-toolgate",
+  "version": "1.0.0",
+  "description": "DeepSeek Harness 工具按需加载独立插件：核心工具常驻，其余按组用 tool_search 按需检索加载；支持 TS/Python SDK 声明瘦身与技能目录增量（dsh-toolgate）。",
+  "type": "module",
+  "main": "index.js",
+  "icon": "./icon.svg",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=22.16.0",
+    "dsh": "^0.4.0-alpha.1"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web"
+    }
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "toolgate.js",
+    "sdkfold.js",
+    "catalogdelta.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "README.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node tests/run-all.mjs"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "tool-search",
+    "lazy-tools",
+    "context-saving",
+    "ptc",
+    "toolgate"
+  ],
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  }
+}
