@@ -23,8 +23,13 @@ const ctx = {
   provide: (name, val) => { if (name === 'dshOndemandTools') provided = val; },
   get: (name) => {
     if (name === 'dsh-agi-exp2048' || name === 'agiepToolgate') throw new Error('独立插件不应查找主插件服务');
-    if (name === 'webServer') return { register: ({ path: p, handler }) => { routes.set(p, handler); return () => routes.delete(p); } };
+    if (name === 'webServer') return null; // 宿主隔离作用域：外层 ctx.get('webServer') 拿不到，必须走 ctx.inject
     return null;
+  },
+  inject: (deps, cb) => {
+    const webServer = { register: ({ path: p, handler }) => { routes.set(p, handler); return () => routes.delete(p); } };
+    const webCtx = Object.assign({}, ctx, { get: (k) => k === 'webServer' ? webServer : ctx.get(k) });
+    cb(webCtx);
   },
   logger: { warn: () => {} },
 };

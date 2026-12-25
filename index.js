@@ -50,30 +50,29 @@ export function apply(ctx, config = {}) {
     try { ctx.provide('dshOndemandTools', api); } catch (e) { warn('provide dshOndemandTools 失败：' + String((e && e.message) || e)); }
   }
 
-  // 独立插件自己的配置页走自己的 HTTP 接口（没有 webServer 的 headless profile 下门控照常工作，只跳过 HTTP 页接口）。
-  let server = null;
-  try { server = typeof ctx.get === 'function' ? ctx.get('webServer') : null; } catch { server = null; }
-  if (server && typeof server.register === 'function') {
-    try {
-      const regOne = (path, handler) => {
-        const off = server.register({ kind: 'exact', path, handler });
-        if (typeof off === 'function' && typeof ctx.effect === 'function') ctx.effect(() => off, 'dsh-ondemand-tools http ' + path);
-      };
-      regOne('/api/dsh-ondemand-tools/state', (_req, res) => sendJson(res, 200, api.panelState()));
-      regOne('/api/dsh-ondemand-tools/act', (req, res) => {
-        try {
-          const url = new URL(req.url || '/', 'http://local');
-          const op = String(url.searchParams.get('op') || '');
-          const payload = (() => { try { return JSON.parse(url.searchParams.get('payload') || '') || {}; } catch { return {}; } })();
-          if (op === 'toolstate') { sendJson(res, 200, api.panelState()); return; }
-          if (op === 'toolset') { sendJson(res, 200, api.setConfig(payload)); return; }
-          if (op === 'toolgroup') { sendJson(res, 200, api.setGroup(payload.id, payload.activated === true)); return; }
-          sendJson(res, 400, { ok: false, error: '未知 op：' + op });
-        } catch (e) {
-          sendJson(res, 500, { ok: false, error: String((e && e.message) || e).slice(0, 300) });
-        }
-      });
-    } catch (e) { warn('HTTP 状态接口注册失败（门控不受影响）：' + String((e && e.message) || e)); }
-  }
+  // 独立插件自己的配置页走自己的 HTTP 接口：必须经 ctx.inject(['webServer']) 拿隔离作用域里的 webServer
+  // （直接 ctx.get('webServer') 在宿主隔离作用域下会拿到 null，路由没挂上导致页面 404）。headless 无 webServer 时门控照常独立工作。
+  try {
+    ctx.inject(['webServer'], (webCtx) => {
+      const server = webCtx.get('webServer');
+      if (!server || typeof server.register !== 'function') return () => {};
+      return ctx.effect(() => [
+        server.register({ kind: 'exact', path: '/api/dsh-ondemand-tools/state', handler: (_req, res) => sendJson(res, 200, api.panelState()) }),
+        server.register({ kind: 'exact', path: '/api/dsh-ondemand-tools/act', handler: (req, res) => {
+          try {
+            const url = new URL(req.url || '/', 'http://local');
+            const op = String(url.searchParams.get('op') || '');
+            const payload = (() => { try { return JSON.parse(url.searchParams.get('payload') || '') || {}; } catch { return {}; } })();
+            if (op === 'toolstate') { sendJson(res, 200, api.panelState()); return; }
+            if (op === 'toolset') { sendJson(res, 200, api.setConfig(payload)); return; }
+            if (op === 'toolgroup') { sendJson(res, 200, api.setGroup(payload.id, payload.activated === true)); return; }
+            sendJson(res, 400, { ok: false, error: '未知 op：' + op });
+          } catch (e) {
+            sendJson(res, 500, { ok: false, error: String((e && e.message) || e).slice(0, 300) });
+          }
+        } }),
+      ], 'dsh-ondemand-tools http routes');
+    });
+  } catch (e) { warn('HTTP 状态接口注册失败（门控不受影响）：' + String((e && e.message) || e)); }
   return api;
 }

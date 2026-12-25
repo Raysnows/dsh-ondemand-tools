@@ -9,10 +9,14 @@ window.__ModuleLoader__.load({
 
     const SECTION_ID = 'dsh-ondemand-tools'
 
+    async function readJson(r) {
+      const text = await r.text()
+      try { return JSON.parse(text) } catch (e) { throw new Error('接口未就绪（HTTP ' + r.status + '）：' + String(text || '').trim().slice(0, 40)) }
+    }
     function callAct(op, payload) {
       const url = '/api/dsh-ondemand-tools/act?op=' + encodeURIComponent(op) + '&payload=' + encodeURIComponent(JSON.stringify(payload || {}))
       return fetch(url, { headers: { accept: 'application/json' } }).then(async function (r) {
-        const j = await r.json().catch(function () { return {} })
+        const j = await readJson(r)
         if (!r.ok || (j && j.ok === false)) throw new Error((j && j.error) || ('HTTP ' + r.status))
         return j
       })
@@ -31,7 +35,7 @@ window.__ModuleLoader__.load({
       const load = function () {
         setBusy(true)
         fetch('/api/dsh-ondemand-tools/state', { headers: { accept: 'application/json' } })
-          .then(function (r) { return r.json() })
+          .then(function (r) { return readJson(r) })
           .then(function (j) {
             if (j && j.ok !== false) { setTg(j); setErr('') }
             else setErr((j && j.error) || '读不到工具加载状态')
