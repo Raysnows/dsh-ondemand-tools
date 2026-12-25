@@ -141,11 +141,11 @@ export const SOURCES = {
   subagent: { name: '子代理', pkg: 'dsh-subagent' },
   mnemon_: { name: '记忆', pkg: 'dsh-mnemon' },
   web_: { name: '网络', pkg: 'dsh-web-search' },
-  tool_: { name: '工具加载', pkg: 'dsh-agi-exp2048' },
-  experience_: { name: '经验库', pkg: 'dsh-agi-exp2048' },
-  dialectic_: { name: '方法论', pkg: 'dsh-agi-exp2048' },
-  jargon_: { name: '表达口径', pkg: 'dsh-agi-exp2048' },
-  team_: { name: '团队', pkg: 'dsh-agi-exp2048' },
+  tool_: { name: '工具加载', pkg: 'dsh-agent-pro' },
+  experience_: { name: '经验库', pkg: 'dsh-agent-pro' },
+  dialectic_: { name: '方法论', pkg: 'dsh-agent-pro' },
+  jargon_: { name: '表达口径', pkg: 'dsh-agent-pro' },
+  team_: { name: '团队', pkg: 'dsh-agent-pro' },
 };
 
 export const DEFAULT_CONFIG = {
@@ -195,7 +195,7 @@ export const DEFAULT_CONFIG = {
     // 以前它们被 agi 的 subagent / team_ 前缀吞进来（AGI 组 32 个里 10 个是系统工具）；
     // 而且 team_task_* 与我们的 team_board_* 是两套任务板，同屏出现。放在 agi 之前，旧配置里 agi.match 也抢不走。
     builtinAgents: { name: '内置代理', match: ['subagent', 'subagent_fork', 'send_message', 'list_agents', 'wait_agent', 'list_subagent_models', 'team_task_create', 'team_task_list', 'team_task_get', 'team_task_update'] },
-    agi: { name: 'AGI 探索', prefix: ['experience_', 'dialectic_', 'jargon_', 'team_'] },
+    agi: { name: '智能体Pro', prefix: ['experience_', 'dialectic_', 'jargon_', 'team_'] },
     network: { name: '网络', prefix: ['web_', 'read_url'], match: ['web_fetch', 'web_search'] },
     context: { name: '上下文', prefix: ['acp_'] },
     jobs: { name: '后台任务', prefix: ['job_', 'schedule_'] },
@@ -369,6 +369,16 @@ export function createToolGate(ctx, opts = {}) {
     all.cfgVersion = 13
     cfg.cfgVersion = 13
     writeJson(CONFIG_PATH, all)
+  }
+  // 主插件更名 dsh-agent-pro（设置页显示名「智能体Pro」）：旧配置里 agi 组的显示名跟着改
+  {
+    const rawNow = readJson(CONFIG_PATH, {})
+    const rg = rawNow.groups && rawNow.groups.agi
+    if (rg && typeof rg === 'object' && rg.name === 'AGI 探索') {
+      rg.name = DEFAULT_CONFIG.groups.agi.name
+      writeJson(CONFIG_PATH, rawNow)
+      cfg.groups = Object.assign({}, cfg.groups || {}, { agi: rg })
+    }
   }
   // 保护名单与常驻组取并集：文件里删了某条也不会把核心工具放出去
   const protect = new Set([...(Array.isArray(cfg.protect) ? cfg.protect : []), ...CORE_PROTECT])

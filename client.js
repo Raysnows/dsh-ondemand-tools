@@ -88,7 +88,7 @@ window.__ModuleLoader__.load({
         msg ? h('div', { style: { fontSize: '11px', color: soft } }, msg) : null,
         h('div', { style: { fontSize: '11px', lineHeight: 1.7, color: dim } },
           h('div', null, tg && tg.path ? '配置文件：' + tg.path : ''),
-          h('div', null, '若安装了「AGI 探索 2048」，也可在它的「工具加载」设置页管理本扩展。')))
+          h('div', null, '若安装了「智能体Pro」，也可在它的「工具加载」设置页管理本扩展。')))
     }
 
     class DshToolgatePageSafe extends react.Component {

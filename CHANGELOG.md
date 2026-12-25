@@ -2,6 +2,9 @@
 
 > 最后更新：2026-12-25
 
+## 2026-12-25 跟随主插件改名
+
+- 主插件定名 `dsh-agent-pro`，设置页显示名改为「智能体Pro」：扩展的来源索引 `tool_`/`experience_`/`dialectic_`/`jargon_`/`team_` 改认 `dsh-agent-pro`，默认 `agi` 组显示名改为「智能体Pro」，旧配置里的「AGI 探索」组名启动时自动迁移；README、设置页提示同步新名。
 ## 1.0.0（2026-12-25，定稿命名）
 
 - **正式定名 `dsh-ondemand-tools`**：原名候选 `dsh-toolgate` 经核查虽 npm 裸名未注册，但会与 `@jidekaixin2dian/dsh-toolgate` 的 loader 行 `id: dsh-toolgate` 硬撞，且易与同类包 `dsh-tool-gate` 混淆。故包名、仓库目录、loader 行 `id`、插件 `name`、服务名 `dshOndemandTools`、HTTP `/api/dsh-ondemand-tools/*`、设置页 id、配置文件 `dsh-ondemand-tools.json` 全部统一为 `dsh-ondemand-tools` 命名空间。
@@ -13,4 +16,4 @@
   - 门控内部读取工具服务改用 `toolsSvc()`（`ctx.get('tools')` 优先），避免宿主 Cordis 隔离/影子上下文下 `ctx.tools` 属性解析报 `in inactive context` 导致 `resync` 失败。
 - 新增 `tests/group-by-package.mjs` 单元测试（同包多前缀合并、标签唯一、`refresh` 即时并入）；另在主仓库新增 `tools/test-live-plugin-install.mjs`：在 Electron Node 下用宿主 `runProfile` 真启动临时 profile，调用宿主 `pluginManager.installBundle` 在线热装两个本地测试插件（故意交叉 `alpha_` 前缀），验证无需重启即各自成组、同前缀跨包不串组、标签零重复，卸载后分组立即消失。
 - 配置继承：`dsh-ondemand-tools.json` 不存在时，依次继承旧的 `dsh-toolgate.json` 或 `agi-toolgate.json`（旧文件不动）；新增三种继承优先级回归测试。
-- 从「AGI 探索 2048」拆出：自带 `index.js`（门控 + `ctx.provide` 联动服务 + HTTP 接口）、独立 `client.js` 设置页、13 套迁移门控测试与独立服务/迁移/客户端测试，`npm test` 一键全跑。
+- 从主插件拆出：自带 `index.js`（门控 + `ctx.provide` 联动服务 + HTTP 接口）、独立 `client.js` 设置页、13 套迁移门控测试与独立服务/迁移/客户端测试，`npm test` 一键全跑。

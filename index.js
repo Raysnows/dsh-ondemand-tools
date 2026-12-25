@@ -1,5 +1,5 @@
 // index.js — dsh-ondemand-tools 独立插件入口（工具按需加载）。
-// 独立运行：不依赖「AGI 探索 2048」主插件的任何模块或服务。
+// 独立运行：不依赖主插件的任何模块或服务。
 // 单向联动：通过 ctx.provide('dshOndemandTools', api) 暴露只读/配置接口，主插件可经 ctx.get('dshOndemandTools') 联动；本插件从不查找主插件服务。
 import fs from 'node:fs';
 import { createToolGate } from './toolgate.js';

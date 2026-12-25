@@ -2,7 +2,7 @@
 
 > 最后更新：2026-12-25
 
-DeepSeek Harness（DSH）**工具按需加载独立插件**：核心工具常驻，其余工具按来源包/组折叠到 `tool_search` 后面按需检索调用，避免上百个工具的参数声明每轮挤满系统提示词。可单独安装使用，也可与多 Agent 插件 `dsh-agent-pro`（界面名「AGI 探索 2048」）联动。
+DeepSeek Harness（DSH）**工具按需加载独立插件**：核心工具常驻，其余工具按来源包/组折叠到 `tool_search` 后面按需检索调用，避免上百个工具的参数声明每轮挤满系统提示词。可单独安装使用，也可与多 Agent 插件 `dsh-agent-pro`（设置页显示名「智能体Pro」）联动。
 
 
 ## 功能
@@ -27,12 +27,12 @@ DeepSeek Harness（DSH）**工具按需加载独立插件**：核心工具常驻
   - **平滑迁移**：首次启动若没有新配置文件，会依次尝试从同目录的 `dsh-toolgate.json`（早期过渡配置）或 `agi-toolgate.json`（主插件旧内置版配置）**一次性完整继承**；旧文件原样保留，之后只读写 `dsh-ondemand-tools.json`。
 - 常用字段：`enabled`（总开关，默认 true）、`seam`（`surface` 默认 / `restrict`）、`residentGroups`（默认 `['core']`）、`presetGroups`（默认 `yuansheng: []`）、`dropOutputTypes`（默认 true）、`diag`（诊断开关，默认 false）。
 
-## 与 `dsh-agent-pro`（AGI 探索 2048）的关系
+## 与 `dsh-agent-pro`（智能体Pro）的关系
 
 - 本插件**完全独立**：单独安装时门控、`tool_search` 工具、HTTP 接口和设置页都能独立工作，不 import、不查找主插件的任何模块或服务。
 - **单向联动**（AGI 主插件 → 本扩展）：
   - 本插件启动时通过 `ctx.provide('dshOndemandTools', api)` 暴露 `{ panelState, setConfig, setGroup, version, ... }`；
-  - 装了 `dsh-agent-pro`（原 `dsh-agi-exp2048`，v0.5.0+）时，它的「设置 → AGI 探索 2048 → 工具加载」页直接调用该服务显示并修改同一份状态与配置，并提供一键安装入口（包名/本地路径/git 地址）；
+  - 装了 `dsh-agent-pro`（v0.5.0+，设置页显示名「智能体Pro」）时，它的「设置 → 智能体Pro → 工具加载」页直接调用该服务显示并修改同一份状态与配置，并提供一键安装入口（包名/本地路径/git 地址）；
   - 主插件检测不到服务时只显示下载/安装引导，绝不自己另挂门控；扩展卸载后主插件页立即回到引导。
 
 ## 测试与发布
