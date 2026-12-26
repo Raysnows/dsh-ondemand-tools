@@ -12,6 +12,7 @@ const fakeReact = {
   createElement: (t, p, ...kids) => ({ type: t, props: p || {}, kids }),
   useState: (v) => [v, () => {}],
   useEffect: () => {},
+  useRef: (v) => ({ current: v }),
   Component: class { constructor(props) { this.props = props; this.state = {}; } },
 };
 const mod = def.factory((name) => name === 'react' ? fakeReact : null);

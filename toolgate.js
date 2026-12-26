@@ -172,7 +172,7 @@ export const DEFAULT_CONFIG = {
   //   surface  = 注册表一个字节不动，只重渲染模型看到的 tools:sdk 声明段（PTC）。被藏工具一直可执行，
   //              所以桥不需要点亮 → 工具表恒定 → 零改写。宿主侧依据：dsh 0.3.0-rc.1
   //              （tools.getAll + 从 @deepseek-ai/dsh-tool-registry-ptc 导出的 renderToolsSdk；0.2.3-alpha.2 前的旧包名 tool-executor-ptc 仍作回退）。
-  seam: 'restrict',
+  seam: 'surface',
   // surface 模式下 tools:sdk 之外还要不要额外注入声明（以后做 warm 用）。0 = 纯桥，永不一致披露。
   warm: 0,
   // tools:sdk 瘦身（只改这段提示词文本，不碰注册表）：
@@ -391,6 +391,19 @@ const toolsSvc = () => { try { const t = typeof ctx.get === 'function' ? ctx.get
   // 回的是 ToolDefinition，schema 直接从里面投影（见 schemasOf）。0.3 的 PTC 根注册表按自己的
   // bindingEntries 渲染 tools:sdk，**不认 restrict**——所以这里不能再退回 restrict，否则工具藏了
   // 但声明还在，提示词反而更大。只有 visible 也没有时才退回 restrict。
+  // DSH 0.3+ 的 PTC 根注册表不认 tools.restrict，旧配置里的 seam=restrict 留不住声明：
+  // 系统提示里的 tools:sdk 会保持全量（本机实测 0.4 上约 442K 字符，上下文直接爆掉）。
+  // 只要宿主提供 visible/schemas 又不再有 0.2 的 view()，就把旧配置升级到 surface 并落盘。
+  try {
+    const t0 = toolsSvc()
+    const surfaceCapable = typeof t0.visible === 'function' || typeof t0.schemas === 'function'
+    if (surfaceCapable && typeof t0.view !== 'function' && cfg.seam !== 'surface') {
+      cfg.seam = 'surface'
+      const allNow = readJson(CONFIG_PATH, {})
+      if (allNow && allNow.seam !== 'surface') writeJson(CONFIG_PATH, Object.assign({}, allNow, { seam: 'surface' }))
+      warn('旧配置 seam=restrict 在新版 DSH 里无法隐藏工具声明，已自动切到 surface')
+    }
+  } catch {}
   if (cfg.seam === 'surface' && typeof toolsSvc().visible !== 'function' && typeof toolsSvc().schemas !== 'function') {
     cfg.seam = 'restrict'
     warn('宿主既没有 tools.visible 也没有 tools.schemas，surface 接缝不可用，本轮退回 restrict')
@@ -414,12 +427,15 @@ const toolsSvc = () => { try { const t = typeof ctx.get === 'function' ? ctx.get
           return sdkRenderers
         }
         // 动态 import：宿主没这个包（旧版本）时 surface 模式会退化成「不改写」，不会把对话搞坏。
-        // DSH 0.2.3-alpha.2 起 tool-executor-ptc 改名为 tool-registry-ptc：先试新名，再回退旧名。
-        let m
-        try { m = await import('@deepseek-ai/dsh-tool-registry-ptc') }
-        catch { m = await import('@deepseek-ai/dsh-tool-executor-ptc') }
-        if (typeof m.renderToolsSdk === 'function') {
-          sdkRenderers = { ts: m.renderToolsSdk, py: typeof m.renderToolsSdkPy === 'function' ? m.renderToolsSdkPy : null }
+        // 0.2.0/0.2.1 的渲染器还在 dsh-tools 里；0.2.3-alpha.2 起移到 tool-registry-ptc（旧名 tool-executor-ptc）。
+        for (const mod of ['@deepseek-ai/dsh-tool-registry-ptc', '@deepseek-ai/dsh-tool-executor-ptc', '@deepseek-ai/dsh-tools']) {
+          try {
+            const m = await import(mod)
+            if (typeof m.renderToolsSdk === 'function') {
+              sdkRenderers = { ts: m.renderToolsSdk, py: typeof m.renderToolsSdkPy === 'function' ? m.renderToolsSdkPy : null }
+              return sdkRenderers
+            }
+          } catch {}
         }
       } catch (e) { warn('加载 SDK 渲染器失败（surface 模式不改写声明）: ' + ((e && e.message) ?? e)) }
       return sdkRenderers
@@ -1316,16 +1332,26 @@ const toolsSvc = () => { try { const t = typeof ctx.get === 'function' ? ctx.get
       return out === undefined ? {} : out
     } catch { return {} }
   }
+  /** surface 接缝写进 tools:sdk 的固定最小工具集：优先只留查询工具；宿主没声明它时退回全局常驻组。
+   *  不读会话激活账本，保证同一会话里不同 agent 交替装配得到逐字节相同的声明段。 */
+  function surfaceKeep(declared) {
+    const nm = cfg.searchName || SEARCH
+    if (declared.has(nm)) return [nm]
+    const rs0 = resident()
+    return [...declared].filter((n) => isResident(n, rs0))
+  }
   function applySdkSection(assembly, context) {
     if (cfg.seam !== 'surface' || cfg.enabled === false) return assembly
     if (!assembly || !Array.isArray(assembly.sections)) return assembly
     const sec = assembly.sections.find((s) => s && s.name === SDK_SECTION)
     if (!sec || typeof sec.text !== 'string' || !sec.text) return assembly
-    const scope = context && context.scope
+    const scope = context && (context.scope || context.agent || context.session)
+    // 补装 state 只服务于面板/统计，不参与声明集合的选择；拿不到 agent 时也不影响过滤。
+    try { stateForScope(scope) || ensure(agentForInstall(context)) } catch {}
     // 热重载（插件目录里改文件）不会给已存在的会话补发 agent/created：新实例 states 空。
-    // 装配时拿得到 agent 就 ensure 补装（同时恢复该会话已加载的组账本）。
-    const st = stateForScope(scope) || ensure(agentForInstall(context))
-    if (!st) return assembly
+    // surface 的声明集合固定为全局最小集，不再依赖会话/agent 的激活账本；
+    // 否则不同 agent 交替装配会一大一小，宿主每一步都追加一条“The following replaces…”系统消息，
+    // 旧消息在压缩前不会消失，系统提示词会越滚越大。固定集合也保证热重载后第一次装配就能过滤。
     // 语言只能从段文本认（它是 PTC 语言的唯一公开载体）；认不出就不动，免得换了模型的编程面
     const lang = (sec.text.indexOf('interface ToolArgsMap') >= 0 || sec.text.indexOf('Available `run_code` tool `') >= 0) ? 'ts' : (sec.text.indexOf('TypedDict') >= 0 ? 'py' : '')
     if (!lang) return assembly
@@ -1350,12 +1376,7 @@ const toolsSvc = () => { try { const t = typeof ctx.get === 'function' ? ctx.get
         const entries = parseSdkEntries(sec.text)
         const declared = new Set(entries.filter((e) => e.map === 'args').map((e) => e.name))
         if (declared.size > 1) {
-          const rs0 = resident()
-          const eager0 = new Set()
-          for (const s of st.catalog) if (s && (isResident(s.name, rs0) || isOn(st, s.group))) eager0.add(s.name)
-          eager0.add(st.searchName || cfg.searchName)
-          eager0.add(CALL)
-          const keep = [...eager0].filter((n) => declared.has(n))
+          const keep = surfaceKeep(declared)
           if (keep.length > 0 && keep.length < declared.size) {
             const res = filterSdkTools(sec.text, keep)
             if (res && res.text && res.text !== sec.text) return { ...assembly, sections: assembly.sections.map((x) => (x && x.name === SDK_SECTION ? { ...x, text: finish(res.text) } : x)) }
@@ -1367,7 +1388,7 @@ const toolsSvc = () => { try { const t = typeof ctx.get === 'function' ? ctx.get
     // 渲染器还在加载 / 加载失败时也能过滤——不再因为一个 null 就把 151 个工具全放出去。
     if (!sdkRenderers || typeof sdkRenderers[lang] !== 'function') return assembly
     const render = sdkRenderers[lang]
-    const schemas = schemasOf(st.agent, context)
+    const schemas = schemasOf(scope, context)
     if (!Array.isArray(schemas) || !schemas.length) return assembly
     const all = schemas.map((s) => ({ ...s, output: outputSchemaOf(s.name, scope, context.toolSet) }))
     // programFormat 自检：拿全集必须能逐字节复现宿主当前这段，否则一步都不改（fail-open）
@@ -1380,13 +1401,9 @@ const toolsSvc = () => { try { const t = typeof ctx.get === 'function' ? ctx.get
       sdkPfCache.set(lang, pf)
       if (!pf) { warn('tools:sdk 无法逐字节复现（programFormat 未知），surface 模式不改写'); return assembly }
     }
-    const rs = resident()
-    const eager = new Set()
-    for (const s of st.catalog) if (s && (isResident(s.name, rs) || isOn(st, s.group))) eager.add(s.name)
-    eager.add(st.searchName || cfg.searchName)
-    eager.add(CALL)
-    const subset = all.filter((s) => eager.has(s.name))
-    if (subset.length >= all.length) return assembly
+    const keep = surfaceKeep(new Set(all.map((s) => s.name)))
+    const subset = all.filter((s) => keep.includes(s.name))
+    if (!subset.length || subset.length >= all.length) return assembly
     let text = ''
     try { text = render(subset, pf) } catch (e) { warn('渲染子集失败: ' + ((e && e.message) ?? e)); return assembly }
     if (!text) return assembly
@@ -1413,7 +1430,13 @@ const toolsSvc = () => { try { const t = typeof ctx.get === 'function' ? ctx.get
       order: 702,
       text: (sub) => {
         if (cfg.enabled === false) return ''
-        // 热重载后第一次装配也要补装 state，否则这条会退化成「需要更多工具时先调 tool_search」的常量提示（没有组表）。
+        // surface 下所有工具本来就能直调，提示必须是全局常量：不能带组数量、已加载状态或任何
+        // 依赖 agent 的内容，否则每变一次宿主就追加一条系统消息，旧消息会一直占着上下文。
+        if (cfg.seam === 'surface') {
+          const nm = cfg.searchName || SEARCH
+          return '工具按需加载：核心工具（read/write/edit/glob/grep/pwsh 等）始终可以直接调用；其余工具也不写进声明，直接在 run_code 里写 await tools.<名字>(参数) 即可。参数不确定时先用 ' + nm + '（names 精确查名 / query 搜关键词 / 不带参数看分组）查看参数；这里没有加载或卸载步骤。'
+        }
+        // restrict：热重载后第一次装配也要补装 state，否则这条会退化成没有组表的常量提示。
         const s = stateForSub(sub) || ensure(agentForInstall(sub))
         // 认不出是哪个会话：写一句跟会话无关的常量提示。既不失礼，也不会让谁的缓存跟着别人抖。
         if (!s) return '工具按需加载：需要更多工具时先调 ' + (cfg.searchName || SEARCH) + '（不带参数看分组），命中即整组加载。'
@@ -1440,10 +1463,15 @@ const toolsSvc = () => { try { const t = typeof ctx.get === 'function' ? ctx.get
     })
   } catch (e) { warn('prompt section failed: ' + (e?.message ?? e)) }
 
+  /** 面板展示和点击操作共用的状态选择：有未让位的会话就优先它。 */
+  function panelLiveState() {
+    const allStates = [...states.values()]
+    return allStates.find((s) => !s.defer) || allStates[0] || null
+  }
+
   function panelState() {
     // 有多个会话时优先展示未让位的会话，避免面板拿让位会话显示成「已藏 0 个」
-    const allStates = [...states.values()]
-    const live = allStates.find((s) => !s.defer) || allStates[0]
+    const live = panelLiveState()
     const residentSet = resident()
     // 先扫一遍插件包，拿到 工具名→包名，面板才标得出真来源
     if (live) { try { scanToolSources(live.catalog.map((e) => e.name)) } catch {} }
@@ -1457,10 +1485,10 @@ const toolsSvc = () => { try { const t = typeof ctx.get === 'function' ? ctx.get
         list.push({ id, label: labelOf(id, src), size: members.length, sample: members.slice(0, 8), activated: isOn(live, id), resident: residentSet.has(id), preset: !!(live.presetAll || (live.presetSet && live.presetSet.has(id))), dropped: gone, lastUsedAt: last, ageHours: last ? Math.round((Date.now() - last) / 36e5) : 0, source: src })
       }
     }
-    // 排序：已加载的最上 → 认出来源的在中间 → 未登记来源垫底；同档按工具数从多到少
-    const on = (g) => (g.resident || g.activated ? 1 : 0)
+    // 排序：常驻最上 → 认出来源的在中间 → 未登记来源垫底；同档按工具数从多到少。
+    // 不再按「已加载」重排：分组按一下就从鼠标底下挪走，会让人以为按钮在乱跳。状态由按钮文字表达。
     const known = (g) => (g.source && g.source.pkg ? 1 : 0)
-    list.sort((a, b) => (on(b) - on(a)) || (known(b) - known(a)) || (b.size - a.size) || a.id.localeCompare(b.id))
+    list.sort((a, b) => (Number(!!b.resident) - Number(!!a.resident)) || (known(b) - known(a)) || (b.size - a.size) || a.id.localeCompare(b.id))
     return {
       ok: true,
       enabled: cfg.enabled !== false,
@@ -1489,20 +1517,29 @@ const toolsSvc = () => { try { const t = typeof ctx.get === 'function' ? ctx.get
    * 点一下就把别人的工具表也改了属于越权（这也是 scope 那一档被去掉的原因）。
    */
   function setGroup(gid, on) {
-    const one = [...states.values()][0]
+    // 必须改面板正在展示的那个状态。以前固定取 states[0]：若它是让位状态，
+    // 面板展示的却是另一个会话，点「加载」就会一会儿变一会儿不变。
+    const one = panelLiveState()
     if (!one) return panelState()
     if (on) one.activated.set(gid, Date.now()); else { one.activated.delete(gid); one.dropped.delete(gid) }
     // 面板手动加载/卸载：usage 记本轮（轮次账），不写时间戳
     one.usage.set(gid, one.turn)
     saveActivated(one)
-    resync(one)
+    // 同一会话的派生 agent 共用一本账，但各自的 groups/hidden 是缓存。全部重算，
+    // 避免面板拿到另一份还没刷新的缓存又跳回旧状态。
+    const key = sessionKey({ agent: one.agent })
+    for (const s of states.values()) {
+      if (s === one || (s.agent && sessionKey({ agent: s.agent }) === key)) resync(s)
+    }
     return panelState()
   }
 
   function setConfig(patch) {
     if (typeof patch.enabled === 'boolean') cfg.enabled = patch.enabled
     if (patch.mode === 'active' || patch.mode === 'shadow') cfg.mode = patch.mode
-    if (patch.seam === 'restrict' || patch.seam === 'surface') cfg.seam = patch.seam
+    const ts = toolsSvc()
+    const forceSurface = typeof ts.view !== 'function' && (typeof ts.visible === 'function' || typeof ts.schemas === 'function')
+    if (patch.seam === 'surface' || (patch.seam === 'restrict' && !forceSurface)) cfg.seam = patch.seam
     if (Number.isFinite(Number(patch.warm)) && Number(patch.warm) >= 0) cfg.warm = Math.floor(Number(patch.warm))
     const all = readJson(CONFIG_PATH, {})
     all.enabled = cfg.enabled !== false

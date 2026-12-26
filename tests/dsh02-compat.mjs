@@ -1,0 +1,28 @@
+// dsh02-compat.mjs — 按 DSH 0.2.0-rc.1 的真实 tools 服务形状跑门控：只有 view()/schemas()，没有 visible()。
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-ondemand-02-')); process.env.DSH_HOME = HOME;
+fs.writeFileSync(path.join(HOME, 'dsh-ondemand-tools.json'), JSON.stringify({ cfgVersion: 13, enabled: true, mode: 'active', seam: 'restrict', residentGroups: ['core'], presetGroups: {}, decayTurns: 0, activated: {}, usage: {} }), 'utf8');
+let pass = 0, fail = 0; const ok = (n, c) => { if (c) { pass++; console.log('PASS ' + n); } else { fail++; console.log('FAIL ' + n); } };
+const hooks = new Map(); const on = (ev, fn) => { if (!hooks.has(ev)) hooks.set(ev, []); hooks.get(ev).push(fn); return () => {}; };
+const names = ['read', 'web_fetch'];
+const d = (name) => ({ name, description: name + ' desc', parameters: { type: 'object', properties: {} }, output: { schema: {} } });
+const visible = new Map(names.map((n) => [n, d(n)]));
+let viewCalls = 0, schemaCalls = 0, registered = [];
+const tools = { register: (t) => { registered.push(t.name); return () => {}; }, view() { viewCalls++; return { visible, registrations: new Map(), restrictableNames: new Set(names) }; }, schemas() { schemaCalls++; return names.map(d); }, get: (n) => d(n), execute: async () => ({ results: [] }), restrict: () => () => {} };
+const logger = { warn: () => {} }; const systemPrompt = { section: () => () => {}, getSectionOrder: () => 1 };
+const ctx = { tools, on, effect: (fn) => { fn(); return () => {}; }, logger, systemPrompt };
+const { createToolGate } = await import(new URL('../toolgate.js', import.meta.url).href + '?t=' + Date.now());
+const render = (schemas) => 'interface ToolArgsMap\n' + schemas.map((s) => s.name).sort().join(',');
+const gate = createToolGate(ctx, { logger: () => {}, renderSdk: { ts: render } });
+const agent = { session: { id: 'dsh02', agentPreset: 'ptc' }, ctx };
+for (const fn of hooks.get('agent/created') || []) await fn({ agent });
+const panel = gate.panelState();
+ok('旧配置 seam=restrict 在 0.2（只有 view）上保留可用', panel.seam === 'restrict');
+ok('0.2 的 view() 能建出分组目录', panel.groups.some((g) => g.id === 'network') && viewCalls > 0);
+ok('注册了 tool_search 工具', registered.includes('tool_search'));
+const saved = JSON.parse(fs.readFileSync(path.join(HOME, 'dsh-ondemand-tools.json'), 'utf8'));
+ok('0.2 不强行覆盖用户的 restrict 配置', saved.seam === 'restrict');
+const pj = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+ok('engines.dsh 覆盖 0.2.0-rc.1 到 0.4.x', pj.engines.dsh === '>=0.2.0-rc.1 <0.5.0-0');
+console.log('\nRESULT ' + (fail ? 'FAIL' : 'PASS') + '  ' + pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);

@@ -1,6 +1,21 @@
 # 更新记录（dsh-ondemand-tools）
 
-> 最后更新：2026-12-25
+> 最后更新：2026-12-26
+
+## 1.2.0（2026-12-26）
+
+- **修复系统提示词仍会持续膨胀**：重启后工具定义只有约 1.2K，但系统提示词仍约 65.9K。原因是 DSH 会把变化后的系统提示词作为新的 system 消息追加进会话历史，压缩前旧消息一直保留；旧实现按 agent / 会话的已加载分组改写 `tools:sdk` 与提示段，同一会话里不同 agent 预设或加载状态交替时，历史里会累积多份 24K token 级别的大声明。
+- surface 模式下 `tools:sdk` 现在恒定只保留 `tool_search` 一条声明（宿主未声明它时回退到常驻核心工具），提示段改为不含组表的常量文本；不依赖 `states`，热重载后的首次装配、未创建 state 的会话、不同 agent / 预设、加载/卸载分组以及重复装配都得到逐字节一致的输出，不再触发大小交替的系统消息追加。装配时仍会补装 state 供设置页面板显示。
+- **注意**：旧版本已经写进会话历史的 system 消息不会因更新插件或重启而删除；更新并重启后请**新开一个会话**（或压缩当前会话）才能看到完整降幅。
+- **兼容 DSH 0.2.x / 0.3.x / 0.4.x**：`engines.dsh` 放宽为 `>=0.2.0-rc.1 <0.5.0-0`。0.2.x 走旧 `tools.view()`，0.3/0.4 走 `visible()/schemas()`；SDK 渲染器按 `tool-registry-ptc` → `tool-executor-ptc` → `dsh-tools` 顺序探测。
+- **修复 0.3/0.4 上插件未生效、上下文暴涨**：PTC 根注册表不认 `tools.restrict`，旧默认/旧配置 `seam: restrict` 会让全量工具声明留在系统提示词。默认改为 `surface`；启动时若宿主只有 `visible()`/`schemas()` 而无 0.2 的 `view()`，自动把旧配置迁移为 `surface` 并写回，`setConfig` 也拒绝再切回 `restrict`。0.2.x 保持原配置不动。
+- **修复设置页「加载」按钮反复跳**：面板与 `setGroup` 共用 `panelLiveState()`（优先非让位状态），切换同时同步同会话所有派生 agent；分组排序不再按已加载置顶；前端加单请求并发锁、禁用态和过期响应屏蔽。
+- 新增 `tests/panel-regression.mjs`、`tests/dsh02-compat.mjs`、`tests/prompt-stability.mjs`（用真实 0.4 fixture、120 个工具验证恒定输出）；热重载测试同步更新为常量提示语义，全量 20 套测试通过。
+- 1.1.0 与 1.2.0 都只在本地验证过、没有发布；两版内容合并为 1.2.0 首次发布。
+
+**参考文献**
+- DeepSeek Harness 系统提示词包说明（`@deepseek-ai/dsh-system-prompt`）— https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/core/system-prompt/README.md
+- [PTC] Avoid re-appending the entire tools:sdk on small tool changes — https://github.com/deepseek-ai/deepseek-harness/discussions/15489
 
 ## 2026-12-25 跟随主插件改名
 

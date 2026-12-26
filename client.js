@@ -24,36 +24,49 @@ window.__ModuleLoader__.load({
 
     function DshToolgatePage() {
       const [tg, setTg] = react.useState(null)
-      const [busy, setBusy] = react.useState(false)
+      const [pending, setPending] = react.useState('')
       const [err, setErr] = react.useState('')
       const [msg, setMsg] = react.useState('')
+      const inflight = react.useRef(null)
       const brand = 'var(--agiep-accent, #4176e6)'
       const dim = 'var(--dsw-alias-label-tertiary, #6b7280)'
       const soft = 'var(--dsw-alias-label-secondary, #4b5563)'
       const line = 'var(--dsw-alias-border-l2, rgba(0,0,0,.12))'
 
-      const load = function () {
-        setBusy(true)
-        fetch('/api/dsh-ondemand-tools/state', { headers: { accept: 'application/json' } })
-          .then(function (r) { return readJson(r) })
+      // 一次只允许一个动作在飞：点击后先锁住，等响应回来再解锁。
+      // 以前不锁，连点会同时发几次请求，旧的响应晚到就把新的状态盖回去，按钮看着反复变。
+      const begin = function (kind, work) {
+        if (inflight.current) return
+        const token = {}
+        inflight.current = token
+        setPending(kind)
+        Promise.resolve(work)
           .then(function (j) {
+            if (inflight.current !== token) return
             if (j && j.ok !== false) { setTg(j); setErr('') }
             else setErr((j && j.error) || '读不到工具加载状态')
           })
-          .catch(function (e) { setErr(String((e && e.message) || e)) })
-          .finally(function () { setBusy(false) })
+          .catch(function (e) { if (inflight.current === token) setErr(String((e && e.message) || e)) })
+          .finally(function () {
+            if (inflight.current !== token) return
+            inflight.current = null
+            setPending('')
+          })
       }
-      react.useEffect(function () { load() }, [])
-      const update = function (patch) {
-        callAct('toolset', patch).then(function (j) { setTg(j); setErr('') }).catch(function (e) { setErr(String((e && e.message) || e)) })
+      const load = function () {
+        begin('load', fetch('/api/dsh-ondemand-tools/state', { headers: { accept: 'application/json' } }).then(readJson))
       }
-      const toggleGroup = function (id, on) {
-        callAct('toolgroup', { id: id, activated: !!on }).then(function (j) { setTg(j); setErr('') }).catch(function (e) { setErr(String((e && e.message) || e)) })
-      }
+      react.useEffect(function () {
+        load()
+        return function () { inflight.current = null }
+      }, [])
+      const update = function (patch) { begin('update', callAct('toolset', patch)) }
+      const toggleGroup = function (id, on) { begin('group:' + id, callAct('toolgroup', { id: id, activated: !!on })) }
+      const busy = pending !== ''
 
-      const sw = h('button', { type: 'button', role: 'switch', 'aria-checked': tg && tg.enabled ? 'true' : 'false',
-        onClick: function () { if (tg) update({ enabled: !tg.enabled }) },
-        style: { display: 'flex', alignItems: 'center', gap: '8px', background: 'transparent', border: 'none', padding: 0, cursor: 'pointer', fontFamily: 'inherit', fontSize: '12px' } },
+      const sw = h('button', { type: 'button', role: 'switch', 'aria-checked': tg && tg.enabled ? 'true' : 'false', disabled: busy,
+        onClick: function () { if (tg && !busy) update({ enabled: !tg.enabled }) },
+        style: { display: 'flex', alignItems: 'center', gap: '8px', background: 'transparent', border: 'none', padding: 0, cursor: busy ? 'default' : 'pointer', fontFamily: 'inherit', fontSize: '12px', opacity: busy ? .6 : 1 } },
         h('span', { 'aria-hidden': true, style: { width: '32px', height: '18px', borderRadius: '999px', position: 'relative', background: tg && tg.enabled ? brand : 'rgba(120,120,120,.3)' } },
           h('span', { style: { position: 'absolute', top: '2px', left: '2px', width: '14px', height: '14px', borderRadius: '50%', background: '#fff', transform: tg && tg.enabled ? 'translateX(14px)' : 'none', transition: 'transform .18s' } })),
         h('span', null, tg && tg.enabled ? '已启用' : '已关闭'))
@@ -62,8 +75,9 @@ window.__ModuleLoader__.load({
         h('div', { style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' } },
           h('div', null,
             h('div', { style: { fontSize: '15px', fontWeight: 600 } }, '工具按需加载'),
-            h('div', { style: { fontSize: '11px', color: dim, marginTop: '2px' } }, '独立插件 dsh-ondemand-tools v' + ((tg && tg.version) || '1.0.0'))),
-          h('button', { type: 'button', onClick: load, style: { padding: '5px 12px', borderRadius: '7px', border: '1px solid ' + line, background: 'transparent', cursor: 'pointer' } }, busy ? '读取中…' : '重新读取')),
+            h('div', { style: { fontSize: '11px', color: dim, marginTop: '2px' } }, '独立插件 dsh-ondemand-tools v' + ((tg && tg.version) || '1.2.0'))),
+          h('button', { type: 'button', onClick: load, disabled: busy, 'aria-busy': pending === 'load' ? 'true' : 'false',
+            style: { padding: '5px 12px', borderRadius: '7px', border: '1px solid ' + line, background: 'transparent', cursor: busy ? 'default' : 'pointer', opacity: busy ? .6 : 1 } }, pending === 'load' ? '读取中…' : '重新读取')),
         err ? h('div', { role: 'status', style: { padding: '8px 10px', borderRadius: '8px', border: '1px solid rgba(217,119,6,.3)', color: '#b45309', fontSize: '12px' } }, err) : null,
         h('div', { style: { padding: '12px 14px', borderRadius: '12px', border: '1px solid ' + line, background: 'var(--dsw-alias-bg-layer-2, #fff)', display: 'flex', flexDirection: 'column', gap: '10px' } },
           h('div', { style: { display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap' } }, sw,
@@ -82,8 +96,7 @@ window.__ModuleLoader__.load({
                 h('span', { style: { color: dim, fontSize: '10.5px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, (g.source && g.source.pkg) || '内置'),
                 g.resident
                   ? h('span', { style: { textAlign: 'right', color: dim, fontSize: '11px' } }, '常驻')
-                  : h('button', { type: 'button', onClick: function () { toggleGroup(g.id, !g.activated) },
-                      style: { marginLeft: 'auto', minWidth: '58px', padding: '2px 8px', borderRadius: '999px', border: '1px solid ' + (g.activated ? brand : line), color: g.activated ? brand : soft, background: 'transparent', cursor: 'pointer', fontSize: '11px' } }, g.activated ? '已加载' : '加载'))
+                  : h('button', { type: 'button', disabled: busy, 'aria-busy': pending === 'group:' + g.id ? 'true' : 'false', onClick: function () { if (!busy) toggleGroup(g.id, !g.activated) }, style: { marginLeft: 'auto', minWidth: '58px', padding: '2px 8px', borderRadius: '999px', border: '1px solid ' + (g.activated ? brand : line), color: g.activated ? brand : soft, background: 'transparent', cursor: busy ? 'default' : 'pointer', fontSize: '11px', opacity: busy ? .6 : 1 } }, pending === 'group:' + g.id ? '处理中' : (g.activated ? '已加载' : '加载')))
             }))),
         msg ? h('div', { style: { fontSize: '11px', color: soft } }, msg) : null,
         h('div', { style: { fontSize: '11px', lineHeight: 1.7, color: dim } },

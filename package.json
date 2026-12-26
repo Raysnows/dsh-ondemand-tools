@@ -1,6 +1,6 @@
 {
   "name": "dsh-ondemand-tools",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "description": "DeepSeek Harness 工具按需加载独立插件：核心工具常驻，其余按组用 tool_search 按需检索加载；支持 TS/Python SDK 声明瘦身与技能目录增量（dsh-ondemand-tools）。",
   "type": "module",
   "main": "index.js",
@@ -12,7 +12,7 @@
   },
   "engines": {
     "node": ">=22.16.0",
-    "dsh": "^0.4.0-alpha.1"
+    "dsh": ">=0.2.0-rc.1 <0.5.0-0"
   },
   "dsh": {
     "bundle": {
@@ -40,6 +40,15 @@
   "keywords": [
     "dsh",
     "dsh-plugin",
+    "deepseek-harness",
+    "deepseek",
+    "plugin",
+    "harness",
+    "cordis",
+    "web-ui",
+    "ui",
+    "devtools",
+    "developer-tools",
     "tool-search",
     "lazy-tools",
     "context-saving",

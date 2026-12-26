@@ -26,14 +26,15 @@ export function buildToolgateApi(gate, version = VERSION) {
     try { const r = fn(); return Object.assign({}, (r && typeof r === 'object') ? r : {}, { ok: true }); }
     catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 300) }; }
   };
+  const withVersion = (r) => Object.assign({ version }, r);
   return {
     pluginName: 'dsh-ondemand-tools',
     version,
     kind: 'toolgate-extension',
-    panelState: () => pack(() => gate.panelState()),
-    refresh: () => pack(() => (typeof gate.refresh === 'function' ? gate.refresh() : gate.panelState())),
-    setConfig: (patch) => pack(() => gate.setConfig(patch || {})),
-    setGroup: (id, on) => pack(() => gate.setGroup(String(id || ''), on === true)),
+    panelState: () => withVersion(pack(() => gate.panelState())),
+    refresh: () => withVersion(pack(() => (typeof gate.refresh === 'function' ? gate.refresh() : gate.panelState()))),
+    setConfig: (patch) => withVersion(pack(() => gate.setConfig(patch || {}))),
+    setGroup: (id, on) => withVersion(pack(() => gate.setGroup(String(id || ''), on === true))),
   };
 }
 

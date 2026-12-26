@@ -1,9 +1,8 @@
 process.env.DTG_PLUGIN_URL = process.env.DTG_PLUGIN_URL || new URL('..', import.meta.url).href.replace(/\/$/, '');
-// 工具门控热重载回归（2026-12-18）：
-// 现场：改完插件 sync 到 profile，DSH 热重载插件（进程没重启）。已存在的会话不会重发 agent/created，
-// 新实例的 states 是空的 → 装配时找不到 state → dsh-ondemand-tools:prompt 退化成常量提示、tools:sdk 回到全量
-// （实测 14:22 本会话 185,157 字符 / 152 个工具；调用一次 tool_search 也救不回新的实例）。
-// 断言：没有 agent/created 时，第一次 section 回调 / 第一次 system-prompt/assemble 都能就地补装 state 并过滤。
+// 工具门控热重载/稳定性回归（2026-12-26）：
+// surface 模式下 tools:sdk 与提示段都是全局常量的最小集合，不依赖会话/agent 的激活账本。
+// 这样热重载后的第一次装配也能过滤；同一会话里不同 agent 交替装配也不会产生大小不同的系统消息追加，
+// 避免旧 system/message 在压缩前一直保留、把上下文越滚越大。
 // 跑法：node tests/toolgate-hotreload.mjs
 import fs from 'node:fs';
 import os from 'node:os';
@@ -28,16 +27,18 @@ function makeGate(captureSection) {
   return { gate, ag, hooks, sections };
 }
 const fails = [];
-// 1) 没有 agent/created：section 回调先被调用（真实装配的第 1 步）→ 必须就地补装 state 并给出组表
+// 1) surface 的提示段不依赖 state/组表：不同 agent、未知会话都必须得到同一段常量文本
 {
   const { gate, ag, sections } = makeGate(true);
   const sec = sections.find((s) => s.name === 'dsh-ondemand-tools:prompt');
   if (!sec) { fails.push('没有注册 dsh-ondemand-tools:prompt section'); }
   else {
     const txt = sec.text({ agent: ag, session: ag.session, scope: ag });
-    if (!/其余 \d+ 组是「/.test(txt)) fails.push('section 回调没有补装 state，仍是常量提示：' + txt);
-    if (!gate.states.has(ag)) fails.push('section 回调没有把 state 装到 gate.states');
-    if (!txt.includes('网络(1)') || !txt.includes('Office(1)')) fails.push('section 回调没有列出当前组表：' + txt);
+    const txt2 = sec.text({ agent: { session: { id: 'hot-other', agentPreset: 'yuansheng' } }, session: { id: 'hot-other' } });
+    if (!txt.includes('tool_search') || !txt.includes('run_code')) fails.push('surface 提示段没有告诉模型怎么查参数/直调：' + txt);
+    if (/其余 \d+ 组是「/.test(txt)) fails.push('surface 提示段不应再带会变化的组表：' + txt);
+    if (txt !== txt2) fails.push('surface 提示段随 agent 变化，会触发系统消息追加');
+    if (gate.states.size !== 0) fails.push('前置条件：只调 section 回调不应安装 state');
   }
 }
 // 2) 没有调用 section 回调、也没有 agent/created：直接进 assemble 钩子 → 必须过滤全量 tools:sdk
