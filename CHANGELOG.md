@@ -1,6 +1,14 @@
 # 更新记录（dsh-ondemand-tools）
 
-> 最后更新：2026-12-26
+> 最后更新：2026-12-30
+
+## 1.3.0（2026-12-30）
+
+- **强化按需加载下的工具使用（用户反馈「按需加载隐藏工具会影响模型使用工具」）**：
+  - surface 模式下 `tools:sdk` 不再只声明 `tool_search`，改为恒定声明**常驻组（默认 `core` + `experience`）+ `tool_search`**；核心工具的读写/命令/文件等参数表重新对模型可见，经验库 4 个工具也直接声明（之前被藏在 `agi` 组里模型几乎不主动写经验）。仍是常量输出（不随 agent／预设／已加载分组变化），不会触发 1.2.0 修掉的系统提示词追加膨胀；比全量声明小得多，其余插件工具继续按需检索。
+  - 新增「经验库」分组（`experience_` 前缀，共 4 个 `experience_*` 工具），从「智能体Pro」组里独立出来；cfgVersion 14 迁移给旧配置补组并把 `experience` 加入 `residentGroups`。
+  - 常驻提示与 `tool_search` 工具描述/输出强化：明确「需要能力却没看到工具时先 `tool_search`（query/names/group/不带参数看全表），别直接说没有或手写脚本硬凑；搜不到换词/看全表，连续两次查不到再认为没有；参数不确定先看 schema」；`tool_search` 结果末尾附调用方式提示（`await tools.<名字>(参数)`，不用 `tool_call`）。
+  - 测试：`prompt-stability.mjs` 断言恒定声明=核心+经验库+tool_search、两个预设/未建 state/加载分组变化下逐字节一致、仍明显小于全量；`toolgate-cost.mjs` / `toolgate-dsh03.mjs` 更新 cfgVersion 14 / 经验库分组 / 首轮声明断言；`node tests/run-all.mjs` 20 PASS / 0 FAIL。
 
 ## 1.2.0（2026-12-26）
 

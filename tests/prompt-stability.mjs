@@ -4,7 +4,7 @@ process.env.DTG_PLUGIN_URL = process.env.DTG_PLUGIN_URL || new URL('..', import.
 // system/message 追加进会话历史，压缩前旧消息一直保留。旧实现按 agent/会话的已加载分组改写 tools:sdk 与提示段，
 // 同一会话里不同 agent 交替装配时会在历史里累积多份 24K 级别的大声明。
 // 本测试用真实 0.4 fixture（120 个工具）验证：无论 agent 预设、可见工具、已加载分组怎么变，
-// tools:sdk 与提示段都逐字节一致，且只保留 tool_search 这一条声明。
+// tools:sdk 与提示段都逐字节一致：surface 恒定保留常驻组声明（核心 + 经验库）+ tool_search。
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -52,6 +52,7 @@ check(promptA.includes('tool_search') && promptA.includes('run_code'), '提示�
 check(!/其余 \d+ 组是「/.test(promptA), '提示段不应带会变化的组表');
 const hook = (hooks.get('system-prompt/assemble') || [])[0];
 check(typeof hook === 'function', '应注册 system-prompt/assemble 钩子');
+check(promptA.includes('不需要 tool_call') && promptA.includes('连续两次查不到'), '提示段应强化找不到工具时先查、别硬凑的规则');
 const assembly = () => ({ sections: [{ name: 'tools:sdk', text: fixture }], contexts: [], variables: {} });
 const run = async (ag) => hook(assembly(), { agent: ag, session: ag.session, scope: ag, toolStep: {} }, async () => assembly());
 let outA = '', outB = '', outUnknown = '', outAfterGroup = '';
@@ -77,10 +78,13 @@ check(outA === outB, '两个不同预设 agent 的 tools:sdk 不一致，会触�
 check(outA === outUnknown, '未创建 state 的会话装配结果与已创建会话不一致');
 check(outAfterGroup === outA, '加载一个分组后 tools:sdk 变化，会触发系统提示词追加');
 const kept = [...new Set(parseSdkEntries(outA).map((e) => e.name))];
-check(kept.length === 1 && kept[0] === 'tool_search', 'surface 声明应只留 tool_search，实际 [' + kept.join(',') + ']');
-check(outA.length < fixture.length * 0.25, '声明没有明显变短: ' + fixture.length + ' -> ' + outA.length);
+const RESIDENT_NAMES = ['read','write','edit','grep','glob','pwsh','bash','run_code','working_directory','load_workspace_dependencies','todo_write','skill','present','ask_user_question','create_goal','get_goal','update_goal','compress','decompress','search_context','tool_search','tool_call','gate_probe','apply_patch','run_tests','verify_exemption','read_image','experience_search','experience_recall','experience_learn','experience_manage'];
+const wantKept = fixtureNames.filter((n) => RESIDENT_NAMES.includes(n)).sort();
+check(wantKept.includes('tool_search') && wantKept.includes('read') && wantKept.includes('experience_learn'), 'fixture 应覆盖核心 + 经验库工具');
+check(JSON.stringify([...kept].sort()) === JSON.stringify(wantKept), 'surface 声明应只留常驻组（核心 + 经验库）+ tool_search，实际 [' + kept.join(',') + ']');
+check(outA.length < fixture.length * 0.30, '声明应明显短于全量: ' + fixture.length + ' -> ' + outA.length);
 check(gate.states.size >= 2, '装配时应为两个 agent 补装 state，实际 ' + gate.states.size);
 check(gate.panelState().seam === 'surface', 'seam 应保持 surface');
-console.log('     声明 ' + fixture.length + ' -> ' + outA.length + ' 字符，保留 ' + kept.length + ' 个工具；提示段 ' + promptA.length + ' 字符');
+console.log('     声明 ' + fixture.length + ' -> ' + outA.length + ' 字符，保留 ' + kept.length + ' 个工具（常驻核心+经验库+tool_search）；提示段 ' + promptA.length + ' 字符');
 console.log(fails.length ? 'FAIL ' + fails.join(' | ') : 'PASS surface 系统提示词与工具声明在多 agent、加载分组变化下逐字节稳定');
 process.exit(fails.length ? 1 : 0);

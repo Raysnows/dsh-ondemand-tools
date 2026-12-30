@@ -78,7 +78,7 @@ if (restrictCalls !== 0) fails.push('surface 不该调 restrict，实际 ' + res
 if (!text.includes('read')) fails.push('重渲染后的段里没有 read：' + text);
 if (text.includes('web_fetch')) fails.push('重渲染后的段里仍声明了 web_fetch');
 if (text.includes('document_render')) fails.push('重渲染后的段里仍声明了 document_render');
-if (saved.cfgVersion !== 13) fails.push('cfgVersion 应升到 13，实际 ' + saved.cfgVersion);
+if (saved.cfgVersion !== 14) fails.push('cfgVersion 应升到 14，实际 ' + saved.cfgVersion);
 if (!saved.groups || !saved.groups.office || !saved.groups.office.prefix.includes('document_')) fails.push('office 组前缀没补 document_');
 if (!saved.aliases || saved.aliases['做PPT'] !== 'document_render') fails.push('别名没改成 document_render');
 if (!officeGroup || !officeGroup.sample.includes('document_render')) fails.push('document_render 没归进 Office 组');

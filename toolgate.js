@@ -149,7 +149,7 @@ export const SOURCES = {
 };
 
 export const DEFAULT_CONFIG = {
-  cfgVersion: 13,  // 13 = 保护名单只留核心 / 内置代理独立成组 / 工具组拆运维 / surface 不再自动加载；12 = office_* → document_*
+  cfgVersion: 14,  // 14 = 经验库 4 工具单独成组并常驻；13 = 保护名单只留核心 / 内置代理独立成组 / 工具组拆运维 / surface 不再自动加载；12 = office_* → document_*
   enabled: true,
   autoRun: true,           // true = 被藏的工具被调到时，先自动加载再用 ctx.tools.execute 本轮跑完；false = 只加载，交给 tool_call
   mode: 'active',          // active = 真的藏；shadow = 只算不藏（上线前对照用）
@@ -158,9 +158,10 @@ export const DEFAULT_CONFIG = {
   // 技能目录更新：宿主每次目录变了就整份重发（8–13k 字符/次）。旧目录还在可见面里时只发增量。
   // 设成 false 就关掉，恢复宿主原文（files 里没有 UI 开关）。
   skillCatalogDelta: true,
-  // 常驻只放内置核心。插件工具不再常驻：藏起来后调一次 tool_search，下一步就能真执行，
-  // 为省一步把一堆插件工具塞进每一轮上下文不划算。
-  residentGroups: ['core'],
+  // 常驻 = 内置核心 + 经验库 4 个工具（experience_*）。1.2.0 在 PTC 下连核心都不声明、只声明 tool_search，
+  // 模型看不到常用工具的参数表，用起来更依赖猜或绕路；现在常驻组 + tool_search 恒定声明（不随会话/加载变化，仍不触发系统提示追加）。
+  // 经验库工具若被藏起来，模型几乎不主动写经验，所以和核心一起常驻；其余插件工具仍按需。
+  residentGroups: ['core', 'experience'],
   // 模式工具按模式加载：preset 名 → 组 id 列表，这些组对该模式算常驻。
   // '*' = 该模式全部组常驻（一上来就不藏）。surface 接缝下工具本来就能直接调，按需查参数即可；
   // 默认不让渊声全组常驻：全量 138+ 组声明约 14.6 万字符（≈4 万 tokens）压在每步系统提示里，吃掉大量上下文与预填时间。
@@ -195,7 +196,8 @@ export const DEFAULT_CONFIG = {
     // 以前它们被 agi 的 subagent / team_ 前缀吞进来（AGI 组 32 个里 10 个是系统工具）；
     // 而且 team_task_* 与我们的 team_board_* 是两套任务板，同屏出现。放在 agi 之前，旧配置里 agi.match 也抢不走。
     builtinAgents: { name: '内置代理', match: ['subagent', 'subagent_fork', 'send_message', 'list_agents', 'wait_agent', 'list_subagent_models', 'team_task_create', 'team_task_list', 'team_task_get', 'team_task_update'] },
-    agi: { name: '智能体Pro', prefix: ['experience_', 'dialectic_', 'jargon_', 'team_'] },
+    experience: { name: '经验库', prefix: ['experience_'] },
+    agi: { name: '智能体Pro', prefix: ['dialectic_', 'jargon_', 'team_'] },
     network: { name: '网络', prefix: ['web_', 'read_url'], match: ['web_fetch', 'web_search'] },
     context: { name: '上下文', prefix: ['acp_'] },
     jobs: { name: '后台任务', prefix: ['job_', 'schedule_'] },
@@ -369,6 +371,25 @@ export function createToolGate(ctx, opts = {}) {
     all.cfgVersion = 13
     cfg.cfgVersion = 13
     writeJson(CONFIG_PATH, all)
+  }
+  if (Number(readJson(CONFIG_PATH, {}).cfgVersion || 0) < 14) {
+    // 14（2026-12-30）：经验库 4 个工具单独成「经验库」组并加入常驻组，让模型在声明里看得到经验工具。
+    // 同时 surfaceKeep 改为保留常驻组声明（不再只留 tool_search），核心工具也不再隐形。
+    const all = readJson(CONFIG_PATH, {})
+    if (!all.groups || typeof all.groups !== 'object') all.groups = {}
+    all.groups.experience = DEFAULT_CONFIG.groups.experience
+    // 经验工具已单独成组：agi 组不再重复声明 experience_ 前缀
+    if (all.groups.agi && Array.isArray(all.groups.agi.prefix)) {
+      all.groups.agi.prefix = all.groups.agi.prefix.filter((x) => x !== 'experience_')
+    }
+    const rg = Array.isArray(all.residentGroups) ? all.residentGroups.map(String) : []
+    if (rg.indexOf('experience') < 0) rg.push('experience')
+    all.residentGroups = rg
+    all.cfgVersion = 14
+    writeJson(CONFIG_PATH, all)
+    cfg.cfgVersion = 14
+    cfg.groups = Object.assign({}, cfg.groups || {}, all.groups)
+    cfg.residentGroups = rg
   }
   // 主插件更名 dsh-agent-pro（设置页显示名「智能体Pro」）：旧配置里 agi 组的显示名跟着改
   {
@@ -965,7 +986,7 @@ const toolsSvc = () => { try { const t = typeof ctx.get === 'function' ? ctx.get
     return {
       name: state.searchName,
       description: surface
-        ? '找当前没写进工具声明的工具：query 按关键词、group 点名分组、names 精确查名。找到后直接在 run_code 里 await tools.<名字>(参数) 调用——surface 模式不加载、不改声明。不带参数列出分组。'
+        ? '找当前没写进工具声明的工具：query 按关键词、group 点名分组、names 精确查名。不确定有没有对应工具时先查这里，别直接说没有；找到后直接在 run_code 里 await tools.<名字>(参数) 调用——surface 模式不加载、不改声明。不带参数列出分组。'
         : '找出当前不可见的工具（已藏起来省 token 的那些）。命中一个就连带加载整组：加载后**下一步**即可直接用（PTC 模式下工具的可见性在发请求前就定好，这一步看不到）。不带参数会列出所有分组。',
       parameters: {
         type: 'object', additionalProperties: false,
@@ -1004,6 +1025,12 @@ const toolsSvc = () => { try { const t = typeof ctx.get === 'function' ? ctx.get
               const par = ent && ent.parameters ? '\n  参数: ' + JSON.stringify(ent.parameters).slice(0, 600) : ''
               lines.push('- ' + m.name + '  [' + m.group + '] ' + m.status + '\n  ' + clip(m.description) + par)
             }
+          }
+          if (lines.length) {
+            lines.push('')
+            lines.push(ms.length
+              ? '调用：在 run_code 里 await tools.<名字>(参数)（不用 tool_call）；参数拿不准先 tool_search({names:["<名字>"]}) 看 schema。'
+              : '用 tool_search({group:"<分组 id 或中文名>"}) 看成员与参数；或 query / names 直接搜。')
           }
           return [{ type: 'text', text: lines.length ? lines.join('\n') : '没有匹配。换个更短更通用的词，或不带参数先看分组列表。' }]
         },
@@ -1332,13 +1359,13 @@ const toolsSvc = () => { try { const t = typeof ctx.get === 'function' ? ctx.get
       return out === undefined ? {} : out
     } catch { return {} }
   }
-  /** surface 接缝写进 tools:sdk 的固定最小工具集：优先只留查询工具；宿主没声明它时退回全局常驻组。
-   *  不读会话激活账本，保证同一会话里不同 agent 交替装配得到逐字节相同的声明段。 */
+  /** surface 接缝写进 tools:sdk 的固定声明：常驻组（默认核心 + 经验库）+ tool_search，恒定不随会话/加载账本变化。
+   *  1.2.0 曾只留 tool_search，模型看不到核心/经验工具的参数表、容易绕路或凭印象猜参数；
+   *  这里保留常驻组声明（仍是常量，不会触发系统提示追加），其余工具用 tool_search 按需查。 */
   function surfaceKeep(declared) {
     const nm = cfg.searchName || SEARCH
-    if (declared.has(nm)) return [nm]
     const rs0 = resident()
-    return [...declared].filter((n) => isResident(n, rs0))
+    return [...declared].filter((n) => n === nm || isResident(n, rs0))
   }
   function applySdkSection(assembly, context) {
     if (cfg.seam !== 'surface' || cfg.enabled === false) return assembly
@@ -1434,7 +1461,11 @@ const toolsSvc = () => { try { const t = typeof ctx.get === 'function' ? ctx.get
         // 依赖 agent 的内容，否则每变一次宿主就追加一条系统消息，旧消息会一直占着上下文。
         if (cfg.seam === 'surface') {
           const nm = cfg.searchName || SEARCH
-          return '工具按需加载：核心工具（read/write/edit/glob/grep/pwsh 等）始终可以直接调用；其余工具也不写进声明，直接在 run_code 里写 await tools.<名字>(参数) 即可。参数不确定时先用 ' + nm + '（names 精确查名 / query 搜关键词 / 不带参数看分组）查看参数；这里没有加载或卸载步骤。'
+          return [
+            '工具按需加载（照做省一步）：核心工具（read/write/edit/grep/glob/pwsh 等）和常驻组已写进工具声明，也能在 run_code 里 await tools.<名字>(参数) 直接调；其余工具不写进声明，但都已经可用。',
+            '遇到需要某种能力却没看到对应工具时，先调 ' + nm + ' 查：query 搜关键词 / names 精确查名 / group 点名分组；不知道有哪些分组就不带参数调（看全表与样例）。别凭印象说没有这个工具，也不用手写脚本硬凑；搜不到换更通用、更短的词或不带参数看分组，连续两次查不到再认为没有。',
+            '查到工具名和参数后，直接在 run_code 里写 await tools.<名字>(参数) 即可，同一步可用；不需要 tool_call、也没有加载/卸载步骤。参数不确定先 ' + nm + ' 看 schema，不要猜参数名试错。',
+          ].join('')
         }
         // restrict：热重载后第一次装配也要补装 state，否则这条会退化成没有组表的常量提示。
         const s = stateForSub(sub) || ensure(agentForInstall(sub))
